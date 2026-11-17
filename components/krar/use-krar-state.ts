@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { DEFAULT_QENET, QENETS, STRING_COUNT, type QenetId, type Voice } from "@/lib/qenet";
+import { FIT, MAX_ZOOM, clampView, type Orientation, type View } from "./runtime";
 
 export type LabelMode = "note" | "number";
 
@@ -18,11 +19,26 @@ export interface KrarSettings {
   preview: boolean; // play an arpeggio when the qenet or key changes
   assist: boolean; // snap to the qenet note when close ("Help me tune")
   coachDone: boolean;
+  focus: boolean; // only the krar on screen, every bar hidden
+  views: Record<ViewKey, View>; // zoom, per orientation, in and out of focus mode
 }
 
 const STORAGE_KEY = "zimare.krar.v1";
 
 const zeroOffsets = () => Array.from({ length: STRING_COUNT }, () => 0);
+
+// Focus mode keeps its own zoom: zoomed in to play there, the whole krar
+// (pegs and all) is still there to tune with when the controls come back.
+export type ViewKey = Orientation | `focus-${Orientation}`;
+const VIEW_KEYS: ViewKey[] = ["upright", "sideways", "focus-upright", "focus-sideways"];
+export const viewKey = (focus: boolean, orientation: Orientation): ViewKey =>
+  focus ? `focus-${orientation}` : orientation;
+export const FIT_VIEWS: Record<ViewKey, View> = {
+  upright: FIT,
+  sideways: FIT,
+  "focus-upright": FIT,
+  "focus-sideways": FIT,
+};
 
 export const DEFAULT_SETTINGS: KrarSettings = {
   qenet: DEFAULT_QENET,
@@ -37,6 +53,8 @@ export const DEFAULT_SETTINGS: KrarSettings = {
   preview: true,
   assist: true,
   coachDone: false,
+  focus: false,
+  views: FIT_VIEWS,
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -47,6 +65,12 @@ function num(v: unknown, lo: number, hi: number, fallback: number): number {
 
 function bool(v: unknown, fallback: boolean): boolean {
   return typeof v === "boolean" ? v : fallback;
+}
+
+function view(v: unknown): View {
+  if (!v || typeof v !== "object") return FIT;
+  const o = v as Partial<Record<keyof View, unknown>>;
+  return clampView({ zoom: num(o.zoom, 1, MAX_ZOOM, 1), cx: num(o.cx, 0, 1, 0.5), cy: num(o.cy, 0, 1, 0.5) });
 }
 
 // Reads saved settings, keeping only values that still make sense, so an
@@ -76,6 +100,10 @@ function load(): KrarSettings {
       preview: bool(p.preview, d.preview),
       assist: bool(p.assist, d.assist),
       coachDone: bool(p.coachDone, d.coachDone),
+      focus: bool(p.focus, d.focus),
+      views: Object.fromEntries(
+        VIEW_KEYS.map((k) => [k, view((p.views as Record<string, unknown> | undefined)?.[k])])
+      ) as Record<ViewKey, View>,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -121,6 +149,9 @@ export function useKrarState() {
   const resetOffsets = useCallback(() => {
     setSettings((s) => ({ ...s, offsets: zeroOffsets() }));
   }, []);
+  const setView = useCallback((key: ViewKey, v: View) => {
+    setSettings((s) => ({ ...s, views: { ...s.views, [key]: clampView(v) } }));
+  }, []);
 
-  return { settings, update, setQenet, setTonic, setVoice, setOffset, resetOffsets };
+  return { settings, update, setQenet, setTonic, setVoice, setOffset, resetOffsets, setView };
 }

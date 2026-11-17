@@ -68,7 +68,9 @@ export default function Home() {
         */}
         <motion.div
           key={activeSection}
-          initial={{ opacity: 0, y: 12 }}
+          // No entrance move for the krar: its focus mode is a fixed,
+          // full-screen layer, which a moving parent would drag along.
+          initial={isKrar ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25, ease: "easeOut" }}
         >

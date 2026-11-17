@@ -3,14 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { ContactShadows, Environment, Lightformer, OrbitControls, PerformanceMonitor } from "@react-three/drei";
+import { ContactShadows, Environment, Lightformer, PerformanceMonitor } from "@react-three/drei";
 import { STRING_COUNT } from "@/lib/qenet";
-import type { RuntimeRef } from "./runtime";
+import type { Orientation, RuntimeRef, View } from "./runtime";
 import { KrarModel } from "./krar-model";
 import { KrarStrings } from "./krar-strings";
 import { CENTER_Y, HEIGHT, PLAY_FROM, PLAY_TO, WIDTH, pegHead, stringAnchors } from "./geometry";
 
-export type Orientation = "upright" | "sideways";
+export type { Orientation } from "./runtime";
 
 const FOV = 30;
 
@@ -30,51 +30,123 @@ function playPose(width: number, height: number, orientation: Orientation): Pose
 }
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
+const progress = (start: number, dur: number, now: number) => (dur > 0 ? Math.min(1, (now - start) / dur) : 1);
 
-function CameraRig({ orientation, rotateMode, intro }: { orientation: Orientation; rotateMode: boolean; intro: boolean }) {
-  const camera = useThree((s) => s.camera);
+const scratch = new THREE.Spherical();
+
+// Places the camera on a sphere round the krar: the fitted playing pose,
+// turned by `yaw`/`pitch` and pushed back by `dist`. A plain function
+// because it moves three.js objects in place.
+function placeCamera(camera: THREE.Camera, base: THREE.Spherical, yaw: number, pitch: number, dist: number) {
+  scratch.copy(base);
+  scratch.theta += yaw;
+  scratch.phi = THREE.MathUtils.clamp(scratch.phi - pitch, 0.12, Math.PI - 0.12);
+  scratch.radius *= dist;
+  camera.position.setFromSpherical(scratch);
+  camera.lookAt(0, 0, 0);
+}
+
+// Zoom and pan crop the fitted view, so perspective and framing stay the
+// same and the projected strings (used for touch) follow automatically.
+function applyView(camera: THREE.PerspectiveCamera, v: View, w: number, h: number) {
+  if (v.zoom <= 1.0005) {
+    if (camera.view?.enabled) camera.clearViewOffset();
+    return;
+  }
+  const vw = w / v.zoom;
+  const vh = h / v.zoom;
+  camera.setViewOffset(w, h, v.cx * w - vw / 2, v.cy * h - vh / 2, vw, vh);
+}
+
+function CameraRig({
+  rtRef,
+  orientation,
+  rotateMode,
+  reducedMotion,
+}: {
+  rtRef: RuntimeRef;
+  orientation: Orientation;
+  rotateMode: boolean;
+  reducedMotion: boolean;
+}) {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
-  const pose = useMemo(() => playPose(size.width, size.height, orientation), [size.width, size.height, orientation]);
-  const anim = useRef<{ from: THREE.Vector3; start: number; dur: number } | null>(null);
+  const base = useMemo(
+    () => new THREE.Spherical().setFromVector3(playPose(size.width, size.height, orientation).pos),
+    [size.width, size.height, orientation]
+  );
+  const intro = useRef<{ start: number; dur: number } | null>(null);
+  const glide = useRef<{ yaw: number; pitch: number; start: number; dur: number } | null>(null);
   const started = useRef(false);
-  const tmp = useMemo(() => new THREE.Vector3(), []);
 
   // Opening move: the krar swings round into view.
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    if (intro) {
-      const from = pose.pos.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.55).multiplyScalar(1.28);
-      from.y += 0.12;
-      anim.current = { from, start: performance.now(), dur: 1400 };
-    }
+    if (!reducedMotion) intro.current = { start: performance.now(), dur: 1400 };
     invalidate();
-  }, [intro, pose, invalidate]);
+  }, [reducedMotion, invalidate]);
 
-  // Coming back from Rotate mode glides to the playing view.
+  // Leaving Rotate mode glides back to the playing angle. The zoom stays.
   const wasRotating = useRef(rotateMode);
   useEffect(() => {
     if (wasRotating.current && !rotateMode) {
-      anim.current = { from: camera.position.clone(), start: performance.now(), dur: 600 };
+      const o = rtRef.current.orbit;
+      const yaw = Math.atan2(Math.sin(o.yaw), Math.cos(o.yaw)); // the short way round
+      glide.current = { yaw, pitch: o.pitch, start: performance.now(), dur: reducedMotion ? 0 : 600 };
       invalidate();
     }
     wasRotating.current = rotateMode;
-  }, [rotateMode, camera, invalidate]);
+  }, [rotateMode, reducedMotion, rtRef, invalidate]);
 
   useFrame(() => {
-    if (rotateMode) return;
-    const a = anim.current;
-    if (a) {
-      const t = Math.min(1, (performance.now() - a.start) / a.dur);
-      tmp.lerpVectors(a.from, pose.pos, easeOut(t));
-      camera.position.copy(tmp);
+    const r = rtRef.current;
+    const now = performance.now();
+
+    const g = glide.current;
+    if (g && rotateMode) glide.current = null;
+    else if (g) {
+      const t = progress(g.start, g.dur, now);
+      const k = 1 - easeOut(t);
+      r.orbit.yaw = g.yaw * k;
+      r.orbit.pitch = g.pitch * k;
       if (t < 1) invalidate();
-      else anim.current = null;
-    } else {
-      camera.position.copy(pose.pos);
+      else glide.current = null;
     }
-    camera.lookAt(0, 0, 0);
+
+    let yaw = r.orbit.yaw;
+    let pitch = r.orbit.pitch;
+    let dist = 1;
+    const i = intro.current;
+    if (i) {
+      const t = progress(i.start, i.dur, now);
+      const k = 1 - easeOut(t);
+      yaw += 0.55 * k;
+      pitch += 0.1 * k;
+      dist += 0.28 * k;
+      if (t < 1) invalidate();
+      else intro.current = null;
+    }
+    placeCamera(camera, base, yaw, pitch, dist);
+
+    const a = r.viewAnim;
+    if (a) {
+      const t = progress(a.start, a.dur, now);
+      const e = easeOut(t);
+      if (t < 1) {
+        r.view = {
+          zoom: a.from.zoom + (a.to.zoom - a.from.zoom) * e,
+          cx: a.from.cx + (a.to.cx - a.from.cx) * e,
+          cy: a.from.cy + (a.to.cy - a.from.cy) * e,
+        };
+        invalidate();
+      } else {
+        r.view = { ...a.to };
+        r.viewAnim = null;
+      }
+    }
+    applyView(camera, r.view, size.width, size.height);
   });
   return null;
 }
@@ -155,7 +227,6 @@ export function KrarCanvas({
         gl.toneMappingExposure = 1.08;
         rtRef.current.invalidate = invalidate;
       }}
-      style={{ touchAction: "none" }}
       aria-hidden="true"
     >
       <PerformanceMonitor
@@ -165,7 +236,7 @@ export function KrarCanvas({
 
       {/* Before the Projector: frame callbacks run in mount order, and
           touches must be matched against this frame's camera. */}
-      <CameraRig orientation={orientation} rotateMode={rotateMode} intro={!reducedMotion} />
+      <CameraRig rtRef={rtRef} orientation={orientation} rotateMode={rotateMode} reducedMotion={reducedMotion} />
 
       <ambientLight intensity={0.28} color="#ffe8cc" />
       <spotLight position={[0.9, 1.5, 1.9]} angle={0.5} penumbra={0.9} intensity={2.6} decay={0} color="#ffdcae" />
@@ -198,9 +269,6 @@ export function KrarCanvas({
         color="#000000"
       />
 
-      {rotateMode && (
-        <OrbitControls makeDefault enablePan={false} enableDamping={false} minDistance={0.6} maxDistance={3.2} target={[0, 0, 0]} />
-      )}
     </Canvas>
   );
 }

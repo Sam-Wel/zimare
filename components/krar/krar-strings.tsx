@@ -66,7 +66,7 @@ const color = new THREE.Color();
 // One frame of one string: bend it into a decaying standing wave and shade
 // it gold by how loudly it rings. Plain function (not a hook) because it
 // mutates three.js objects, which is the point of them.
-function paintString(s: StringObj, level: number, focus: boolean, t: number, reducedMotion: boolean) {
+function paintString(s: StringObj, level: number, focus: boolean, t: number, reducedMotion: boolean, width: number) {
   const moving = level > 0;
   if (moving || s.wasMoving) {
     const amp = moving ? (reducedMotion ? 0.002 : 0.009) * level : 0;
@@ -102,7 +102,7 @@ function paintString(s: StringObj, level: number, focus: boolean, t: number, red
   const glow = Math.min(1, level * 1.8);
   color.copy(focus ? HOVER : IDLE).lerp(GOLD, glow);
   s.material.color.copy(color);
-  s.material.linewidth = 1.8 + (focus ? 0.7 : 0) + 1.6 * glow;
+  s.material.linewidth = (1.8 + (focus ? 0.7 : 0) + 1.6 * glow) * width;
 }
 
 function setResolution(strings: StringObj[], w: number, h: number) {
@@ -130,6 +130,9 @@ export function KrarStrings({ rtRef, reducedMotion }: { rtRef: RuntimeRef; reduc
     const now = performance.now();
     const t = now / 1000;
     let active = false;
+    // Lines are drawn in screen pixels; thicken them a little as the krar
+    // is zoomed so they still look like strings.
+    const width = Math.min(2.2, 0.6 + 0.4 * runtime.view.zoom);
 
     for (let i = 0; i < STRING_COUNT; i++) {
       const ring = runtime.rings[i];
@@ -137,7 +140,7 @@ export function KrarStrings({ rtRef, reducedMotion }: { rtRef: RuntimeRef; reduc
       const level = ringLevel(ring, now);
       if (level > 0) active = true;
       const focus = runtime.hover === i || runtime.selected === i || runtime.dragPeg === i;
-      paintString(strings[i], level, focus, t, reducedMotion);
+      paintString(strings[i], level, focus, t, reducedMotion, width);
 
       const bar = runtime.stripBars[i];
       if (bar) bar.style.setProperty("--ring", String(Math.min(1, level * 1.3)));

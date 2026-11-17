@@ -25,6 +25,28 @@ export interface Point {
   y: number;
 }
 
+export type Orientation = "upright" | "sideways";
+
+// Zoom and pan, as a crop of the fitted view: zoom 1 shows the whole krar;
+// cx, cy are the centre of what's shown, as fractions of the fitted view
+// (0.5, 0.5 = centred). Because touches are matched against the projected
+// strings, every zoom stays playable.
+export interface View {
+  zoom: number;
+  cx: number;
+  cy: number;
+}
+
+export const MAX_ZOOM = 4;
+export const FIT: View = { zoom: 1, cx: 0.5, cy: 0.5 };
+
+export interface ViewAnim {
+  from: View;
+  to: View;
+  start: number; // performance.now(), ms
+  dur: number; // ms
+}
+
 export interface KrarRuntime {
   rings: StringRing[];
   spans: Span[]; // projected playable part of each string
@@ -37,6 +59,9 @@ export interface KrarRuntime {
   liveOffsets: number[]; // cents, follows the peg while dragging
   targets: number[]; // qenet MIDI note per string
   stripBars: (HTMLElement | null)[]; // ring meters in the string strip
+  view: View; // live zoom and pan
+  viewAnim: ViewAnim | null; // a glide to a new view (Fit, zoom keys)
+  orbit: { yaw: number; pitch: number }; // extra turn from Rotate mode, radians
   invalidate: () => void; // asks the 3D scene for a new frame
 }
 
@@ -55,8 +80,42 @@ export function createRuntime(): KrarRuntime {
     liveOffsets: Array.from({ length: STRING_COUNT }, () => 0),
     targets: Array.from({ length: STRING_COUNT }, () => 60),
     stripBars: Array.from({ length: STRING_COUNT }, () => null),
+    view: { ...FIT },
+    viewAnim: null,
+    orbit: { yaw: 0, pitch: 0 },
     invalidate: () => {},
   };
+}
+
+// Keeps the zoom in range and what's shown inside the fitted view, so the
+// krar can't be pushed off screen.
+export function clampView(v: View): View {
+  const zoom = Math.min(MAX_ZOOM, Math.max(1, v.zoom));
+  const half = 0.5 / zoom;
+  return {
+    zoom,
+    cx: Math.min(1 - half, Math.max(half, v.cx)),
+    cy: Math.min(1 - half, Math.max(half, v.cy)),
+  };
+}
+
+// Pinch maths: the spot that was under `from` (stage px) ends up under `to`,
+// with the zoom multiplied by `scale`. A wheel or key zoom is the same with
+// from = to.
+export function pinchView(v0: View, from: Point, to: Point, scale: number, w: number, h: number): View {
+  const ax = v0.cx + (from.x / w - 0.5) / v0.zoom;
+  const ay = v0.cy + (from.y / h - 0.5) / v0.zoom;
+  const zoom = Math.min(MAX_ZOOM, Math.max(1, v0.zoom * scale));
+  return clampView({ zoom, cx: ax - (to.x / w - 0.5) / zoom, cy: ay - (to.y / h - 0.5) / zoom });
+}
+
+export function zoomAbout(v: View, scale: number, x: number, y: number, w: number, h: number): View {
+  return pinchView(v, { x, y }, { x, y }, scale, w, h);
+}
+
+export function animateView(r: KrarRuntime, to: View, dur: number) {
+  r.viewAnim = { from: { ...r.view }, to, start: performance.now(), dur };
+  r.invalidate();
 }
 
 // A ref created once from an initializer (the documented lazy-ref pattern).
