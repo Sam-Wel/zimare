@@ -2,10 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import { useAudio } from "@/components/audio/audio-provider";
-import { autoCorrelate, tuningColor } from "@/lib/pitch";
+import { autoCorrelate, noteFromFreq, tuningColor } from "@/lib/pitch";
+import { applyGauge } from "@/components/tuner/tuning-gauge";
 import {
   CENTS_SMOOTHING,
-  NOTE_NAMES,
   TUNER_BUFFER_SIZE,
   TUNER_CLARITY_THRESHOLD,
 } from "@/lib/constants";
@@ -50,10 +50,9 @@ export function useTuner() {
         return;
       }
 
-      const noteNum = Math.round(12 * Math.log2(freq / 440) + 69);
-      const noteFreq = 440 * Math.pow(2, (noteNum - 69) / 12);
-      const cents = Math.floor(1200 * Math.log2(freq / noteFreq));
-      const name = NOTE_NAMES[((noteNum % 12) + 12) % 12];
+      const note = noteFromFreq(freq);
+      const cents = Math.floor(note.cents);
+      const name = note.name;
 
       smoothedCentsRef.current =
         smoothedCentsRef.current === null
@@ -72,12 +71,7 @@ export function useTuner() {
         centsRef.current.textContent = `${displayCents > 0 ? "+" : ""}${displayCents} cents`;
         centsRef.current.style.color = color;
       }
-      if (needleRef.current) {
-        const clamped = Math.max(-50, Math.min(50, smoothedCents));
-        const angle = (clamped / 50) * 90;
-        needleRef.current.style.transform = `rotate(${angle}deg)`;
-        needleRef.current.style.stroke = color;
-      }
+      if (needleRef.current) applyGauge(needleRef.current, smoothedCents);
     });
 
     return () => {

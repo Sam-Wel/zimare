@@ -1,6 +1,6 @@
-import { BookOpenText, KeyRound, ListMusic, Music2 } from "lucide-react";
+import { BookOpenText, Guitar, KeyRound, ListMusic, Music2 } from "lucide-react";
 
-export type SectionId = "tuner" | "key" | "playlist" | "mezmur";
+export type SectionId = "tuner" | "key" | "krar" | "playlist" | "mezmur";
 
 export interface NavSection {
   id: SectionId;
@@ -11,6 +11,7 @@ export interface NavSection {
 export const NAV_SECTIONS: NavSection[] = [
   { id: "tuner", label: "Tuner", icon: Music2 },
   { id: "key", label: "Key Detector", icon: KeyRound },
+  { id: "krar", label: "Krar", icon: Guitar },
   { id: "playlist", label: "Mezmur Playlist", icon: ListMusic },
   { id: "mezmur", label: "Mezmur", icon: BookOpenText },
 ];

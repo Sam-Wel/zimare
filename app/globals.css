@@ -104,3 +104,107 @@
     @apply font-sans;
   }
 }
+/* ── Krar ─────────────────────────────────────────────────────────────── */
+
+.krar-stage {
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 42%, color-mix(in oklab, var(--primary) 13%, var(--card)) 0%, var(--card) 55%, var(--background) 100%);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.krar-ripple {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  border-radius: 9999px;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 18px color-mix(in oklab, var(--accent) 45%, transparent);
+  pointer-events: none;
+  animation: krar-ripple 520ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+
+@keyframes krar-ripple {
+  from { transform: scale(0.25); opacity: 0.9; }
+  to { transform: scale(1.3); opacity: 0; }
+}
+
+.krar-note {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font: 600 12px/1.4 var(--font-sans), system-ui, sans-serif;
+  color: var(--accent);
+  background: color-mix(in oklab, var(--background) 70%, transparent);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: krar-note 950ms ease-out forwards;
+}
+
+.krar-note-tonic {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+@keyframes krar-note {
+  0% { opacity: 0; translate: 0 8px; }
+  14% { opacity: 1; }
+  100% { opacity: 0; translate: 0 -30px; }
+}
+
+@keyframes krar-fade {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.krar-ring-bar {
+  transform-origin: center;
+  transform: scaleX(var(--ring, 0));
+  opacity: calc(0.25 + var(--ring, 0));
+}
+
+/* Coach marks: a fingertip that shows the gesture. */
+.krar-finger {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--foreground) 85%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in oklab, var(--foreground) 18%, transparent), 0 6px 18px rgb(0 0 0 / 0.45);
+  pointer-events: none;
+}
+
+.krar-finger-tap { animation: krar-tap 1.4s ease-in-out infinite; }
+.krar-finger-swipe { animation: krar-swipe 1.8s cubic-bezier(0.45, 0, 0.3, 1) infinite; }
+.krar-finger-turn { animation: krar-turn 1.8s ease-in-out infinite; }
+
+@keyframes krar-tap {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  45% { transform: scale(0.78); opacity: 1; }
+  60% { transform: scale(1.05); opacity: 0.9; }
+}
+
+@keyframes krar-swipe {
+  0% { translate: var(--from-x, 0) var(--from-y, 0); opacity: 0; }
+  12% { opacity: 1; }
+  70% { translate: var(--to-x, 0) var(--to-y, 0); opacity: 1; }
+  100% { translate: var(--to-x, 0) var(--to-y, 0); opacity: 0; }
+}
+
+@keyframes krar-turn {
+  0%, 100% { translate: 0 18px; }
+  50% { translate: 0 -18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .krar-note { animation: krar-fade 700ms forwards; }
+  .krar-ripple { animation-duration: 260ms; }
+  .krar-finger-tap, .krar-finger-swipe, .krar-finger-turn { animation: none; }
+}

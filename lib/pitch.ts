@@ -1,3 +1,5 @@
+import { NOTE_NAMES } from "./constants";
+
 export interface PitchReading {
   freq: number;
   clarity: number;
@@ -68,6 +70,25 @@ export function autoCorrelate(buf: Float32Array, sampleRate: number): PitchReadi
 
   if (T0 <= 0) return NO_PITCH;
   return { freq: sampleRate / T0, clarity };
+}
+
+export interface NoteReading {
+  noteNum: number; // nearest MIDI note
+  name: string; // sharp spelling, e.g. "C#"
+  octave: number;
+  cents: number; // fractional cents from the nearest note, −50…+50
+}
+
+// Nearest equal-tempered note to a frequency, and how far off it is.
+export function noteFromFreq(freq: number): NoteReading {
+  const noteNum = Math.round(12 * Math.log2(freq / 440) + 69);
+  const noteFreq = 440 * Math.pow(2, (noteNum - 69) / 12);
+  return {
+    noteNum,
+    name: NOTE_NAMES[((noteNum % 12) + 12) % 12],
+    octave: Math.floor(noteNum / 12) - 1,
+    cents: 1200 * Math.log2(freq / noteFreq),
+  };
 }
 
 // Maps how close a reading is to being in tune to a green→red color: 0
