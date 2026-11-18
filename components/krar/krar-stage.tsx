@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
-import { Minimize2, Rotate3d, ZoomOut } from "lucide-react";
+import { Minimize2, Rotate3d, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { STRING_COUNT } from "@/lib/qenet";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,7 @@ import { KrarCanvas, type Orientation } from "./krar-canvas";
 import { CoachMarks, type CoachStep } from "./coach-marks";
 import { TuningOverlay, type TuningOverlayHandle } from "./tuning-overlay";
 import { crossing, distToSegment, pinchView, ringLevel, zoomAbout, type Point, type RuntimeRef, type View } from "./runtime";
+import { stringPos } from "./geometry";
 import { viewKey } from "./use-krar-state";
 import { spawnRipple, spawnNote } from "./pluck-feedback";
 import type { KrarEngine } from "./use-krar-engine";
@@ -19,12 +20,16 @@ interface Track {
   // pinch · orbit: turning the krar (Rotate mode) · idle: ignored until lifted
   mode: "play" | "peg" | "view" | "orbit" | "idle";
   pointerType: string;
-  x: number; // last position, stage px
+  x: number; // where the strum path has been played up to, stage px
   y: number;
+  lx: number; // where the finger is now
+  ly: number;
   t: number;
   downAt: number;
   travel: number; // px moved since it went down
-  free: boolean; // went down away from every string and peg
+  // One of two fingers that landed together: it plays nothing more until
+  // they move (a pinch) or one lifts (they were taps, or a chord).
+  pending: boolean;
   lastPluck: number[];
   crossed: number;
   peg: number;
@@ -42,13 +47,20 @@ interface Pinch {
   v0: View;
   w: number;
   h: number;
+  live: boolean; // false until the two fingers move
 }
 
 const STRING_HIT = { touch: 30, pen: 20, mouse: 14 } as const;
 const PEG_HIT = { touch: 30, pen: 22, mouse: 18 } as const;
-// Two fingers that land this close together in time, both away from the
-// strings, zoom and pan instead of playing.
-const PINCH_WINDOW_MS = 300;
+// A second finger that lands this soon after the first (which hasn't
+// started a strum) may be the start of a pinch, wherever the two land...
+const PAIR_WINDOW_MS = 650;
+// ...and it is one as soon as the fingers spread, close or move together
+// this far. Fingers that only tap stay notes, so two-string chords work.
+const PINCH_START_PX = 14;
+// When a pinch starts, notes its fingers plucked this recently stop, as
+// they would under a hand laid on the strings.
+const DAMP_RECENT_MS = 1000;
 const ORBIT_SPEED = 0.009; // radians per px
 
 function hitSize(table: { touch: number; pen: number; mouse: number }, type: string) {
@@ -88,6 +100,7 @@ export function KrarStage({
   view,
   onViewCommit,
   onFit,
+  onCloseUp,
   onExitRotate,
   focus,
   focusHint,
@@ -113,6 +126,7 @@ export function KrarStage({
   view: View; // the saved zoom, for the Fit button
   onViewCommit: (v: View) => void;
   onFit: () => void;
+  onCloseUp: () => void;
   onExitRotate: () => void;
   focus: boolean;
   focusHint: { geez: string; label: string };
@@ -162,9 +176,12 @@ export function KrarStage({
     r.invalidate();
   }, [rtRef, orientation, focus, settings.mirror]);
 
-  // Focus mode: the way back is the first thing the keyboard reaches.
+  // Entering focus mode puts the keyboard on the way back. (Not when the
+  // page opens in focus mode: nothing should light up before a touch.)
+  const focusSeen = useRef(focus);
   useEffect(() => {
-    if (focus) exitRef.current?.focus({ preventScroll: true });
+    if (focus && !focusSeen.current) exitRef.current?.focus({ preventScroll: true });
+    focusSeen.current = focus;
   }, [focus]);
 
   // Mouse wheel and trackpad zoom, plus Safari's own pinch events. The
@@ -276,8 +293,10 @@ export function KrarStage({
     spawnNote(box, x, y - 26, label.text, label.tonic);
   };
 
-  const pluckAt = (i: number, velocity: number, x: number, y: number) => {
-    latest.current.engine.pluck(i, velocity, { silentFeedback: true });
+  // `along` is where on the playable span the finger caught the string
+  // (0 = bridge end): it shapes both the sound and how the string swings.
+  const pluckAt = (i: number, velocity: number, x: number, y: number, along: number) => {
+    latest.current.engine.pluck(i, velocity, { silentFeedback: true, pos: stringPos(along) });
     feedback(i, x, y);
   };
 
@@ -296,24 +315,62 @@ export function KrarStage({
     return -1;
   };
 
-  const startPinch = (a: number, b: number) => {
+  // Two fingers down together. In Rotate mode they pinch at once; while
+  // playing they wait to see whether they move (a pinch) or not (notes).
+  const startPinch = (a: number, b: number, live: boolean, now: number) => {
     const ta = tracks.current.get(a);
     const tb = tracks.current.get(b);
     const rect = stageRef.current?.getBoundingClientRect();
     if (!ta || !tb || !rect) return;
-    const r = rtRef.current;
-    r.viewAnim = null;
-    ta.mode = "view";
-    tb.mode = "view";
     pinch.current = {
       a,
       b,
-      d0: Math.max(8, Math.hypot(ta.x - tb.x, ta.y - tb.y)),
-      m0: { x: (ta.x + tb.x) / 2, y: (ta.y + tb.y) / 2 },
-      v0: { ...r.view },
+      d0: Math.max(8, Math.hypot(ta.lx - tb.lx, ta.ly - tb.ly)),
+      m0: { x: (ta.lx + tb.lx) / 2, y: (ta.ly + tb.ly) / 2 },
+      v0: { ...rtRef.current.view },
       w: rect.width,
       h: rect.height,
+      live: false,
     };
+    if (live) goLive(now);
+    else {
+      ta.pending = true;
+      tb.pending = true;
+    }
+  };
+
+  // The two fingers moved: it's a pinch. The zoom follows them from here,
+  // and the notes they plucked as they landed stop.
+  const goLive = (now: number) => {
+    const p = pinch.current;
+    const ta = p && tracks.current.get(p.a);
+    const tb = p && tracks.current.get(p.b);
+    if (!p || !ta || !tb) return;
+    const r = rtRef.current;
+    r.viewAnim = null;
+    p.live = true;
+    p.d0 = Math.max(8, Math.hypot(ta.lx - tb.lx, ta.ly - tb.ly));
+    p.m0 = { x: (ta.lx + tb.lx) / 2, y: (ta.ly + tb.ly) / 2 };
+    p.v0 = { ...r.view };
+    for (const t of [ta, tb]) {
+      t.mode = "view";
+      t.pending = false;
+      t.lastPluck.forEach((at, i) => {
+        if (now - at < DAMP_RECENT_MS) latest.current.engine.damp(i);
+      });
+    }
+  };
+
+  // Two fingers that landed together but never moved were playing, not
+  // zooming: they carry on as ordinary fingers.
+  const settlePair = () => {
+    const p = pinch.current;
+    if (!p || p.live) return;
+    pinch.current = null;
+    for (const id of [p.a, p.b]) {
+      const t = tracks.current.get(id);
+      if (t) t.pending = false;
+    }
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -329,10 +386,12 @@ export function KrarStage({
       pointerType: e.pointerType,
       x,
       y,
+      lx: x,
+      ly: y,
       t: e.timeStamp,
       downAt: e.timeStamp,
       travel: 0,
-      free: false,
+      pending: false,
       lastPluck: Array.from({ length: STRING_COUNT }, () => -1e9),
       crossed: 0,
       peg: -1,
@@ -344,16 +403,18 @@ export function KrarStage({
     tracks.current.set(e.pointerId, track);
     const canPinch = e.pointerType !== "mouse" && !L.pageZoomed;
 
-    // A third finger during a pinch just rests.
-    if (pinch.current) {
+    // A third finger during a pinch just rests. One that joins two fingers
+    // still deciding means they were playing: all three play on.
+    if (pinch.current?.live) {
       track.mode = "idle";
       return;
     }
+    settlePair();
 
     // Rotate mode: one finger turns the krar, a second one pinches.
     if (L.rotateMode) {
       const other = canPinch ? otherTrack(e.pointerId, (t) => t.mode === "orbit") : -1;
-      if (other >= 0) startPinch(other, e.pointerId);
+      if (other >= 0) startPinch(other, e.pointerId, true, e.timeStamp);
       else track.mode = "orbit";
       return;
     }
@@ -374,36 +435,34 @@ export function KrarStage({
       return;
     }
 
+    // On a string: it sounds at once, whatever this finger turns out to be.
     const hit = nearestString(x, y, hitSize(STRING_HIT, e.pointerType));
-    if (hit.i < 0) {
-      // Away from the strings: the start of a strum, or one finger of a
-      // pinch if a second lands beside it.
-      track.free = true;
-      const other = canPinch
-        ? otherTrack(
-            e.pointerId,
-            (t) =>
-              t.mode === "play" &&
-              t.free &&
-              t.crossed === 0 &&
-              t.travel < 40 &&
-              t.pointerType !== "mouse" &&
-              e.timeStamp - t.downAt < PINCH_WINDOW_MS
-          )
-        : -1;
-      if (other >= 0) startPinch(other, e.pointerId);
-      return;
+    if (hit.i >= 0) {
+      const velocity = e.pointerType === "pen" && e.pressure > 0 ? 0.35 + 0.65 * e.pressure : 0.72;
+      if (L.tuneMode) {
+        r.selected = hit.i;
+        L.onSelect(hit.i);
+        showTuning(hit.i);
+      }
+      pluckAt(hit.i, velocity, x, y, hit.t);
+      track.lastPluck[hit.i] = e.timeStamp;
+      L.onCoach("tap");
     }
 
-    const velocity = e.pointerType === "pen" && e.pressure > 0 ? 0.35 + 0.65 * e.pressure : 0.72;
-    if (L.tuneMode) {
-      r.selected = hit.i;
-      L.onSelect(hit.i);
-      showTuning(hit.i);
+    // A second finger landing just after the first, anywhere on the krar,
+    // may be the start of a pinch.
+    if (canPinch && tracks.current.size === 2) {
+      const other = otherTrack(
+        e.pointerId,
+        (t) =>
+          t.mode === "play" &&
+          t.pointerType !== "mouse" &&
+          t.crossed === 0 &&
+          t.travel < 40 &&
+          e.timeStamp - t.downAt < PAIR_WINDOW_MS
+      );
+      if (other >= 0) startPinch(other, e.pointerId, false, e.timeStamp);
     }
-    pluckAt(hit.i, velocity, x, y);
-    track.lastPluck[hit.i] = e.timeStamp;
-    L.onCoach("tap");
   };
 
   const movePeg = (track: Track, y: number, fine: boolean) => {
@@ -434,11 +493,22 @@ export function KrarStage({
     const p = pinch.current;
     const ta = p && tracks.current.get(p.a);
     const tb = p && tracks.current.get(p.b);
-    if (!p || !ta || !tb) return;
+    if (!p?.live || !ta || !tb) return;
     const r = rtRef.current;
-    const scale = Math.hypot(ta.x - tb.x, ta.y - tb.y) / p.d0;
-    r.view = pinchView(p.v0, p.m0, { x: (ta.x + tb.x) / 2, y: (ta.y + tb.y) / 2 }, scale, p.w, p.h);
+    const scale = Math.hypot(ta.lx - tb.lx, ta.ly - tb.ly) / p.d0;
+    r.view = pinchView(p.v0, p.m0, { x: (ta.lx + tb.lx) / 2, y: (ta.ly + tb.ly) / 2 }, scale, p.w, p.h);
     r.invalidate();
+  };
+
+  // Two fingers still deciding: have they moved enough to be a pinch?
+  const pairMoved = () => {
+    const p = pinch.current;
+    const ta = p && tracks.current.get(p.a);
+    const tb = p && tracks.current.get(p.b);
+    if (!p || !ta || !tb) return false;
+    const spread = Math.abs(Math.hypot(ta.lx - tb.lx, ta.ly - tb.ly) - p.d0);
+    const shift = Math.hypot((ta.lx + tb.lx) / 2 - p.m0.x, (ta.ly + tb.ly) / 2 - p.m0.y);
+    return spread >= PINCH_START_PX || shift >= PINCH_START_PX;
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -460,27 +530,36 @@ export function KrarStage({
     }
 
     if (track.mode === "idle") return;
+    const here = local(e);
+    track.lx = here.x;
+    track.ly = here.y;
 
     if (track.mode === "view") {
-      const { x, y } = local(e);
-      track.x = x;
-      track.y = y;
       movePinch();
       return;
     }
 
+    // Plays nothing while it might be a pinch. If it turns out not to be,
+    // the next move plays the strings crossed since (x, y) stayed put.
+    if (track.pending) {
+      if (pairMoved()) {
+        goLive(e.timeStamp);
+        movePinch();
+      }
+      return;
+    }
+
     if (track.mode === "orbit") {
-      const { x, y } = local(e);
-      r.orbit.yaw -= (x - track.x) * ORBIT_SPEED;
-      r.orbit.pitch = Math.max(-1.2, Math.min(1.2, r.orbit.pitch + (y - track.y) * ORBIT_SPEED));
-      track.x = x;
-      track.y = y;
+      r.orbit.yaw -= (here.x - track.x) * ORBIT_SPEED;
+      r.orbit.pitch = Math.max(-1.2, Math.min(1.2, r.orbit.pitch + (here.y - track.y) * ORBIT_SPEED));
+      track.x = here.x;
+      track.y = here.y;
       r.invalidate();
       return;
     }
 
     if (track.mode === "peg") {
-      movePeg(track, local(e).y, e.shiftKey);
+      movePeg(track, here.y, e.shiftKey);
       return;
     }
 
@@ -494,17 +573,17 @@ export function KrarStage({
       const dt = Math.max(1, p.timeStamp - track.t);
       const speed = step / dt; // px per ms
       const velocity = Math.min(1, Math.max(0.35, 0.36 + 0.24 * speed));
-      const hits: { i: number; t: number }[] = [];
+      const hits: { i: number; t: number; u: number }[] = [];
       for (let i = 0; i < STRING_COUNT; i++) {
-        const t = crossing(track.x, track.y, x, y, r.spans[i]);
-        if (t !== null) hits.push({ i, t });
+        const c = crossing(track.x, track.y, x, y, r.spans[i]);
+        if (c) hits.push({ i, ...c });
       }
       hits.sort((a, b) => a.t - b.t);
       for (const h of hits) {
         if (p.timeStamp - track.lastPluck[h.i] < 70) continue;
         track.lastPluck[h.i] = p.timeStamp;
         track.crossed++;
-        pluckAt(h.i, velocity, track.x + (x - track.x) * h.t, track.y + (y - track.y) * h.t);
+        pluckAt(h.i, velocity, track.x + (x - track.x) * h.t, track.y + (y - track.y) * h.t, h.u);
       }
       track.travel += step;
       track.x = x;
@@ -522,8 +601,13 @@ export function KrarStage({
     const p = pinch.current;
     if (p && (e.pointerId === p.a || e.pointerId === p.b)) {
       pinch.current = null;
-      // The finger still down rests until it lifts, so it can't strum.
       const rest = tracks.current.get(e.pointerId === p.a ? p.b : p.a);
+      if (!p.live) {
+        // They never moved: taps, or a chord. The other finger plays on.
+        if (rest) rest.pending = false;
+        return;
+      }
+      // The finger still down rests until it lifts, so it can't strum.
       if (rest) rest.mode = "idle";
       window.clearTimeout(commitTimer.current);
       latest.current.onViewCommit({ ...rtRef.current.view });
@@ -576,7 +660,7 @@ export function KrarStage({
       onContextMenu={(e) => e.preventDefault()}
       role="application"
       aria-roledescription="krar"
-      aria-label="Krar. Tap or swipe the strings to play, drag a peg to tune, pinch with two fingers beside the strings to zoom. Keys 1 to 6 pluck, Space strums."
+      aria-label="Krar. Tap or swipe the strings to play, drag a peg to tune, pinch or drag with two fingers to zoom and move. Keys 1 to 6 pluck, Space strums, C zooms in close."
     >
       <div className="absolute inset-0">
         <KrarCanvas
@@ -590,7 +674,7 @@ export function KrarStage({
       <div ref={feedbackRef} className="pointer-events-none absolute inset-0 overflow-hidden" />
       <TuningOverlay ref={overlayRef} placement={orientation === "upright" ? "bottom" : "top"} />
 
-      {(zoomed || focus) && (
+      {(zoomed || focus || !rotateMode) && (
         <div
           data-krar-ui
           className="absolute z-30 flex items-center gap-2"
@@ -599,7 +683,7 @@ export function KrarStage({
             right: "max(0.625rem, env(safe-area-inset-right))",
           }}
         >
-          {zoomed && (
+          {zoomed ? (
             <button
               type="button"
               onClick={onFit}
@@ -609,6 +693,18 @@ export function KrarStage({
             >
               <ZoomOut className="size-4" /> Fit
             </button>
+          ) : (
+            !rotateMode && (
+              <button
+                type="button"
+                onClick={onCloseUp}
+                aria-label="Zoom in close to the strings"
+                title="Close-up of the strings (C)"
+                className={cn(CHIP, "h-11 px-3.5 text-xs font-medium")}
+              >
+                <ZoomIn className="size-4" /> Close up
+              </button>
+            )
           )}
           {focus && (
             <button
@@ -626,14 +722,14 @@ export function KrarStage({
       )}
 
       {focus && (
-        <div className="krar-hint pointer-events-none absolute inset-x-0 z-20 flex justify-center px-16" style={{ top: "max(0.75rem, env(safe-area-inset-top))" }}>
+        <div className="krar-hint pointer-events-none absolute inset-x-0 z-20 flex justify-center px-4" style={{ bottom: "max(1rem, env(safe-area-inset-bottom))" }}>
           <div className="rounded-2xl border border-border bg-background/80 px-4 py-2 text-center shadow-xl backdrop-blur-md">
             <div className="text-sm text-foreground">
               <span className="font-heading text-primary">{focusHint.geez}</span> {focusHint.label}
             </div>
             <div className="mt-0.5 flex items-center justify-center gap-1 text-xs text-muted-foreground">
               <span className="pointer-coarse:hidden">Scroll to zoom</span>
-              <span className="hidden pointer-coarse:inline">Pinch to zoom</span> ·{" "}
+              <span className="hidden pointer-coarse:inline">Pinch anywhere to zoom</span> ·{" "}
               <Minimize2 className="size-3" aria-hidden="true" /> shows the controls
             </div>
           </div>

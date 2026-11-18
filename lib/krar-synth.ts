@@ -140,6 +140,14 @@ function cents(a: number, b: number): number {
   return 1200 * Math.log2(a / b);
 }
 
+// Where a string is plucked colours it, as on a real krar: near either end
+// it's bright and twangy, in the middle round and hollow. dB for a high
+// shelf, from the pluck point (0 = bridge … 1 = yoke).
+export function pluckTone(position: number): number {
+  const fromEnd = Math.min(position, 1 - position); // 0 … 0.5
+  return Math.max(-4.5, Math.min(5.5, 7.5 - 24 * fromEnd));
+}
+
 interface CachedString {
   freq: number;
   buffers: (AudioBuffer | null)[];
@@ -350,8 +358,9 @@ export class KrarSynth {
   }
 
   // Plucks string i at freq. `delay` (seconds) schedules it on the audio
-  // clock, so arpeggios stay in time. Returns false if audio isn't started.
-  pluck(i: number, freq: number, velocity: number, opts: { delay?: number; pan?: number } = {}): boolean {
+  // clock, so arpeggios stay in time; `position` (0 = bridge … 1 = yoke) is
+  // where the finger caught it. Returns false if audio isn't started.
+  pluck(i: number, freq: number, velocity: number, opts: { delay?: number; pan?: number; position?: number } = {}): boolean {
     const ctx = this.ctx;
     if (!ctx || !this.input) return false;
     const t = ctx.currentTime + Math.max(0, opts.delay ?? 0);
@@ -366,10 +375,18 @@ export class KrarSynth {
     gain.gain.value = 0.12 + 0.48 * Math.pow(velocity, 1.4);
 
     let tail: AudioNode = gain;
+    if (opts.position !== undefined) {
+      const tone = ctx.createBiquadFilter();
+      tone.type = "highshelf";
+      tone.frequency.value = 2200;
+      tone.gain.value = pluckTone(opts.position);
+      tail.connect(tone);
+      tail = tone;
+    }
     if (typeof ctx.createStereoPanner === "function") {
       const panner = ctx.createStereoPanner();
       panner.pan.value = opts.pan ?? 0;
-      gain.connect(panner);
+      tail.connect(panner);
       tail = panner;
     }
     source.connect(gain);
@@ -396,13 +413,19 @@ export class KrarSynth {
     return this.voices[i] !== null;
   }
 
+  // A hand laid on the string: it stops quickly but not with a click.
+  damp(i: number) {
+    if (this.ctx) this.release(i, this.ctx.currentTime, 0.016);
+  }
+
   // Fades a string out quickly, as a real string stops when replucked.
-  private release(i: number, at: number) {
+  private release(i: number, at: number, timeConstant = 0.006) {
     const v = this.voices[i];
     if (!v) return;
-    v.gain.gain.setTargetAtTime(0, at, 0.006);
+    v.gain.gain.cancelScheduledValues(at);
+    v.gain.gain.setTargetAtTime(0, at, timeConstant);
     try {
-      v.source.stop(at + 0.06);
+      v.source.stop(at + timeConstant * 10);
     } catch {
       // already stopped
     }

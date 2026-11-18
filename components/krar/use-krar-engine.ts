@@ -3,17 +3,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { KrarSynth, t60For } from "@/lib/krar-synth";
 import { ARPEGGIO_ORDER, STRING_COUNT, krarTargets, midiToFreq } from "@/lib/qenet";
-import { useLazyRef, type RuntimeRef } from "./runtime";
+import { dampRing, useLazyRef, type RuntimeRef } from "./runtime";
 import type { KrarSettings } from "./use-krar-state";
 
 export interface PluckOpts {
   delay?: number; // seconds
   silentFeedback?: boolean;
+  pos?: number; // where along the string: 0 = bridge … 1 = yoke
 }
 
 export interface KrarEngine {
   unlock: () => void;
   pluck: (i: number, velocity: number, opts?: PluckOpts) => void;
+  damp: (i: number) => void;
   strum: (velocity?: number) => void;
   arpeggio: () => void;
   freqOf: (i: number) => number;
@@ -97,19 +99,33 @@ export function useKrarEngine(
       const pos = settingsRef.current.mirror ? STRING_COUNT - 1 - i : i;
       const pan = (pos / (STRING_COUNT - 1) - 0.5) * 0.5;
       const delay = opts.delay ?? 0;
-      synth.pluck(i, freq, velocity, { delay, pan });
+      synth.pluck(i, freq, velocity, { delay, pan, position: opts.pos });
       // The glow follows how long the note is clearly heard, not its −60 dB
       // tail, which would make a still-ringing string look dead.
+      const at = performance.now() + delay * 1000;
       r.rings[i] = {
-        pluckedAt: performance.now() + delay * 1000,
+        pluckedAt: at,
+        bornAt: at,
         amp: 0.35 + 0.65 * velocity,
         tau: t60For(freq) / 3.2,
+        pos: opts.pos ?? 0.3,
       };
       r.invalidate();
       if (delay === 0) haptic(settingsRef.current.haptics);
       if (!opts.silentFeedback) onPluckedRef.current(i, delay);
     },
     [synthRef, rtRef, freqOf]
+  );
+
+  // Stops a ringing string, like a hand laid across it.
+  const damp = useCallback(
+    (i: number) => {
+      synthRef.current.damp(i);
+      const r = rtRef.current;
+      r.rings[i] = dampRing(r.rings[i], performance.now());
+      r.invalidate();
+    },
+    [synthRef, rtRef]
   );
 
   const strum = useCallback(
@@ -147,5 +163,5 @@ export function useKrarEngine(
     haptic(settingsRef.current.haptics, 12);
   }, [synthRef]);
 
-  return { unlock, pluck, strum, arpeggio, freqOf, setLive, ensureRinging, isRinging, tick, displayOrder };
+  return { unlock, pluck, damp, strum, arpeggio, freqOf, setLive, ensureRinging, isRinging, tick, displayOrder };
 }

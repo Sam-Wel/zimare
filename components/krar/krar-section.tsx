@@ -26,7 +26,7 @@ import { KeyPicker } from "./key-picker";
 import { StringStrip } from "./string-strip";
 import { TunePanel } from "./tune-panel";
 import { KrarSettingsPanel } from "./krar-settings";
-import { FIT, animateView, createRuntime, useLazyRef, zoomAbout, type View } from "./runtime";
+import { FIT, animateView, closeUpView, createRuntime, useLazyRef, zoomAbout, type View } from "./runtime";
 import { spawnNote } from "./pluck-feedback";
 import { useKrarEngine } from "./use-krar-engine";
 import { FIT_VIEWS, useKrarState, viewKey, type KrarSettings } from "./use-krar-state";
@@ -185,9 +185,9 @@ export default function KrarSection() {
   const view = settings.views[viewSlot];
 
   // ── Zoom ────────────────────────────────────────────────────────────────
-  // Pinch and wheel zoom live in the stage; these are the Fit button and the
-  // +/−/0 keys. Each orientation, in and out of focus mode, remembers its
-  // own zoom.
+  // Pinch and wheel zoom live in the stage; these are the Close up and Fit
+  // buttons and the C, +, − and 0 keys. Each orientation, in and out of
+  // focus mode, remembers its own zoom.
   const onViewCommit = useCallback((v: View) => setView(viewSlot, v), [setView, viewSlot]);
   const glideTo = (to: View) => {
     animateView(rtRef.current, to, reducedMotion ? 0 : 260);
@@ -198,6 +198,13 @@ export default function KrarSection() {
     const { w, h } = stageSize;
     if (!w || !h) return;
     glideTo(zoomAbout(rtRef.current.view, scale, w / 2, h / 2, w, h));
+  };
+  // Close in on the strings where they're widest apart, pegs included.
+  const closeUp = () => {
+    const { w, h } = stageSize;
+    if (!w || !h || !rtRef.current.projected) return;
+    glideTo(closeUpView(rtRef.current, w, h));
+    setAnnounce("Close-up of the strings. Fit shows the whole krar again.");
   };
 
   // A mirror flip starts from the whole krar again.
@@ -384,9 +391,10 @@ export default function KrarSection() {
   };
 
   // Keyboard: 1–6 pluck, Space strums, arrows choose and fine-tune.
-  const keyState = useRef({ engine, tuneMode, selected, nudge, pressString, focus, rotateMode, enterFocus, exitFocus, fit, zoomBy });
+  const zoomedIn = view.zoom > 1.01;
+  const keyState = useRef({ engine, tuneMode, selected, nudge, pressString, focus, rotateMode, enterFocus, exitFocus, fit, zoomBy, closeUp, zoomedIn });
   useEffect(() => {
-    keyState.current = { engine, tuneMode, selected, nudge, pressString, focus, rotateMode, enterFocus, exitFocus, fit, zoomBy };
+    keyState.current = { engine, tuneMode, selected, nudge, pressString, focus, rotateMode, enterFocus, exitFocus, fit, zoomBy, closeUp, zoomedIn };
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -444,6 +452,12 @@ export default function KrarSection() {
       if (e.key === "0") {
         e.preventDefault();
         k.fit();
+        return;
+      }
+      if ((e.key === "c" || e.key === "C") && !k.rotateMode) {
+        e.preventDefault();
+        if (k.zoomedIn) k.fit();
+        else k.closeUp();
         return;
       }
       if (e.key === "Escape") {
@@ -638,6 +652,7 @@ export default function KrarSection() {
               view={view}
               onViewCommit={onViewCommit}
               onFit={fit}
+              onCloseUp={closeUp}
               onExitRotate={() => setRotateMode(false)}
               focus={focus}
               focusHint={{ geez: qenet.geez, label: `${qenetLabel(qenet)} · ${KEY_NAMES[settings.tonic]}` }}
@@ -696,8 +711,9 @@ export default function KrarSection() {
                 and pick a string below. Keys: <kbd className="rounded border border-border px-1 text-xs">1</kbd>–
                 <kbd className="rounded border border-border px-1 text-xs">6</kbd> pluck,{" "}
                 <kbd className="rounded border border-border px-1 text-xs">Space</kbd> strums,{" "}
-                <kbd className="rounded border border-border px-1 text-xs">F</kbd> shows just the krar. Scroll over the
-                krar to zoom.
+                <kbd className="rounded border border-border px-1 text-xs">F</kbd> shows just the krar,{" "}
+                <kbd className="rounded border border-border px-1 text-xs">C</kbd> zooms in close. Scroll over the krar to
+                zoom.
               </p>
             )}
           </section>

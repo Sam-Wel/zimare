@@ -8,9 +8,11 @@ import { STRING_COUNT } from "@/lib/qenet";
 // read and written inside event handlers, effects and frame callbacks.
 
 export interface StringRing {
-  pluckedAt: number; // performance.now() of the last pluck, ms
-  amp: number; // starting amplitude, 0..1
+  pluckedAt: number; // performance.now() the decay starts from, ms
+  amp: number; // amplitude at pluckedAt, 0..1
   tau: number; // amplitude decay time constant, seconds
+  pos: number; // where it was plucked: 0 = bridge … 1 = yoke
+  bornAt: number; // when it was plucked (a damped string keeps this)
 }
 
 export interface Span {
@@ -69,7 +71,7 @@ export type RuntimeRef = RefObject<KrarRuntime>;
 
 export function createRuntime(): KrarRuntime {
   return {
-    rings: Array.from({ length: STRING_COUNT }, () => ({ pluckedAt: -1e9, amp: 0, tau: 0.3 })),
+    rings: Array.from({ length: STRING_COUNT }, () => ({ pluckedAt: -1e9, amp: 0, tau: 0.3, pos: 0.3, bornAt: -1e9 })),
     spans: Array.from({ length: STRING_COUNT }, () => ({ ax: 0, ay: 0, bx: 0, by: 0 })),
     pegs: Array.from({ length: STRING_COUNT }, () => ({ x: 0, y: 0 })),
     projected: false,
@@ -118,6 +120,59 @@ export function animateView(r: KrarRuntime, to: View, dur: number) {
   r.invalidate();
 }
 
+// How far up the playable span the close-up starts (0 = bridge end).
+const CLOSE_FROM = 0.3;
+// The zoom and exit buttons in the stage's top-right corner, stage px: no
+// peg may end up under them.
+const CORNER_W = 150;
+const CORNER_H = 64;
+
+// The close-up for playing: the upper strings, where they are furthest
+// apart, with the pegs above them, as large as the stage allows. Worked
+// out from where the strings are on screen now, so it suits any screen
+// shape, orientation or mirror.
+export function closeUpView(r: KrarRuntime, w: number, h: number): View {
+  const v = r.view;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const add = (x: number, y: number) => {
+    // stage px in the current view → fractions of the fitted view
+    const fx = v.cx + (x / w - 0.5) / v.zoom;
+    const fy = v.cy + (y / h - 0.5) / v.zoom;
+    minX = Math.min(minX, fx);
+    maxX = Math.max(maxX, fx);
+    minY = Math.min(minY, fy);
+    maxY = Math.max(maxY, fy);
+  };
+  for (let i = 0; i < r.spans.length; i++) {
+    const s = r.spans[i];
+    add(s.bx, s.by);
+    add(s.ax + (s.bx - s.ax) * CLOSE_FROM, s.ay + (s.by - s.ay) * CLOSE_FROM);
+    add(r.pegs[i].x, r.pegs[i].y);
+  }
+  const zoom = 0.86 / Math.max(maxX - minX, maxY - minY, 1 / MAX_ZOOM);
+  const out = clampView({ zoom, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 });
+
+  // Keep the pegs out from under the corner buttons: if one would sit
+  // there, show a little more above them.
+  const head = 20; // a peg head reaches about this far round its centre
+  let under = Infinity;
+  for (const p of r.pegs) {
+    const x = (v.cx + (p.x / w - 0.5) / v.zoom - out.cx) * out.zoom * w + w / 2;
+    const y = (v.cy + (p.y / h - 0.5) / v.zoom - out.cy) * out.zoom * h + h / 2 - head;
+    if (x + head > w - CORNER_W && y < CORNER_H) under = Math.min(under, y);
+  }
+  if (under === Infinity) return out;
+  return clampView({ ...out, cy: out.cy - (CORNER_H - under) / (out.zoom * h) });
+}
+
+// A hand on the string: it stops within a few hundredths of a second.
+export function dampRing(ring: StringRing, now: number): StringRing {
+  return { ...ring, pluckedAt: now, amp: ringLevel(ring, now), tau: 0.045 };
+}
+
 // A ref created once from an initializer (the documented lazy-ref pattern).
 export function useLazyRef<T>(init: () => T): RefObject<T> {
   const ref = useRef<T | null>(null);
@@ -143,8 +198,8 @@ export function distToSegment(px: number, py: number, s: Span): { d: number; t: 
   return { d: Math.hypot(px - cx, py - cy), t };
 }
 
-// Where segment p→q crosses span s, as a fraction along p→q, or null.
-export function crossing(px: number, py: number, qx: number, qy: number, s: Span): number | null {
+// Where segment p→q crosses span s: t along p→q and u along the span, or null.
+export function crossing(px: number, py: number, qx: number, qy: number, s: Span): { t: number; u: number } | null {
   const rx = qx - px;
   const ry = qy - py;
   const sx = s.bx - s.ax;
@@ -156,5 +211,5 @@ export function crossing(px: number, py: number, qx: number, qy: number, s: Span
   const t = (ux * sy - uy * sx) / denom; // along the pointer path
   const u = (ux * ry - uy * rx) / denom; // along the string
   if (t < 0 || t > 1 || u < 0 || u > 1) return null;
-  return t;
+  return { t, u };
 }

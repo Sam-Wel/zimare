@@ -70,3 +70,16 @@ export const HEIGHT = BOUNDS.maxY - BOUNDS.minY;
 // minus a little at each end.
 export const PLAY_FROM = 0.04;
 export const PLAY_TO = 0.97;
+
+// Where a point on the playable span (0..1) sits along the whole vibrating
+// string: 0 = bridge … 1 = yoke.
+export const stringPos = (t: number) => PLAY_FROM + (PLAY_TO - PLAY_FROM) * t;
+
+// The skin is a shallow dome: its height above the rim at (x, y).
+const SKIN_SPHERE_R = (BOWL_R * BOWL_R + SKIN_DOME * SKIN_DOME) / (2 * SKIN_DOME);
+export function skinZ(x: number, y: number): number {
+  return SKIN_DOME - (x * x + (y / BOWL_OVAL) ** 2) / (2 * SKIN_SPHERE_R);
+}
+export function onSkin(x: number, y: number, margin = 0.007): boolean {
+  return Math.hypot(x, y / BOWL_OVAL) < BOWL_R - margin;
+}
