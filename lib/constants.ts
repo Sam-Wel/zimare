@@ -19,6 +19,13 @@ export const LANGUAGES = ["Amharic", "Tigrinya", "Ge'ez", "Other"] as const;
 export const SPEEDS = ["slow", "medium", "fast"] as const;
 export const LENGTHS = ["short", "long"] as const;
 
+// Where a song was printed. Songs added by hand on the admin page have no book.
+export const BOOKS: Record<string, string> = {
+  hymn_book: "Hymn Book",
+  orthodox_mezmurat: "Orthodox Mezmurat",
+  ephrata: "Ephrata",
+};
+
 export type Language = (typeof LANGUAGES)[number];
 export type Speed = (typeof SPEEDS)[number];
 export type Length = (typeof LENGTHS)[number];
@@ -28,10 +35,17 @@ export interface Mezmur {
   title: string;
   topics: string[];
   language: Language;
-  speed: Speed;
+  speed: Speed | null; // null: the book does not say
   length: Length;
   lyrics: string;
   media_url: string | null;
+  book: string | null;
+  number: number | null;
+  position: number | null; // place in the book, counted from 1
+  section: string | null;
+  singer: string | null;
+  refs: string[];
+  translation: string | null; // the ትርጉም the book prints
   created_at: string;
 }
 

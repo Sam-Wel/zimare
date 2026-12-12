@@ -45,7 +45,6 @@ export async function POST(req: NextRequest) {
       !title ||
       !Array.isArray(topics) ||
       topics.length === 0 ||
-      !speed ||
       !language ||
       !length ||
       !lyrics
@@ -58,7 +57,7 @@ export async function POST(req: NextRequest) {
     const resp = await fetch(`${SUPABASE_URL}/rest/v1/mezmur`, {
       method: "POST",
       headers: { ...baseHeaders(), Prefer: "return=representation" },
-      body: JSON.stringify({ title, topics, speed, language, length, lyrics, media_url: media_url || null }),
+      body: JSON.stringify({ title, topics, speed: speed || null, language, length, lyrics, media_url: media_url || null }),
     });
     const data = await resp.json();
     return NextResponse.json(data, { status: resp.ok ? 201 : resp.status });

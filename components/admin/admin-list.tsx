@@ -15,8 +15,9 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import type { Mezmur } from "@/lib/constants";
-import { apiCall, fetchAllMezmur } from "./admin-api";
+import { BOOKS, type Mezmur } from "@/lib/constants";
+import { fetchMezmur } from "@/lib/supabase";
+import { apiCall } from "./admin-api";
 
 export function AdminList({
   onEdit,
@@ -27,13 +28,15 @@ export function AdminList({
 }) {
   const [search, setSearch] = useState("");
   const [rows, setRows] = useState<Mezmur[]>([]);
+  const [total, setTotal] = useState(0);
   const [error, setError] = useState("");
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   async function refresh(currentSearch: string) {
     try {
-      const data = await fetchAllMezmur(currentSearch.trim());
-      setRows(data);
+      const page = await fetchMezmur({ search: currentSearch.trim() });
+      setRows(page.rows);
+      setTotal(page.total);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -82,6 +85,12 @@ export function AdminList({
         />
       </div>
 
+      {rows.length < total && (
+        <p className="text-xs text-muted-foreground">
+          Showing the first {rows.length} of {total.toLocaleString("en")}. Search by title to find a song.
+        </p>
+      )}
+
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       {rows.length === 0 ? (
@@ -95,8 +104,15 @@ export function AdminList({
               <div className="min-w-0">
                 <div className="truncate font-medium text-foreground">{entry.title}</div>
                 <div className="truncate text-xs text-muted-foreground">
-                  {(entry.topics || []).join(", ")} · {entry.language} · {entry.speed} ·{" "}
-                  {entry.length}
+                  {[
+                    entry.book && `${BOOKS[entry.book] ?? entry.book} ${entry.number ?? ""}`.trim(),
+                    (entry.topics || []).join(", "),
+                    entry.language,
+                    entry.speed,
+                    entry.length,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </div>
               </div>
               <div className="flex flex-shrink-0 gap-1.5">

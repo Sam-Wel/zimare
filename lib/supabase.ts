@@ -16,48 +16,70 @@ export function pgArrayLiteral(values: Iterable<string>): string {
   return `{${quoted.join(",")}}`;
 }
 
-export async function mezmurRestFetch(params: URLSearchParams) {
-  const resp = await fetch(`${SUPABASE_URL}/rest/v1/mezmur?${params.toString()}`, {
+async function restFetch(path: string, params: URLSearchParams, headers: Record<string, string> = {}) {
+  const resp = await fetch(`${SUPABASE_URL}/rest/v1/${path}?${params.toString()}`, {
     headers: {
+      ...headers,
       apikey: SUPABASE_ANON_KEY,
       Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
     },
   });
   if (!resp.ok) throw new Error(`Supabase fetch failed: ${resp.status}`);
-  return resp.json();
+  return resp;
+}
+
+// Supabase returns at most 1,000 rows per request, so lists are read in pages.
+export const PAGE_SIZE = 50;
+
+export interface MezmurPage {
+  rows: Mezmur[];
+  total: number;
+}
+
+async function fetchPage(params: URLSearchParams, offset: number): Promise<MezmurPage> {
+  params.set("limit", String(PAGE_SIZE));
+  params.set("offset", String(offset));
+  const resp = await restFetch("mezmur", params, { Prefer: "count=exact" });
+  const rows = (await resp.json()) as Mezmur[];
+  const total = Number(resp.headers.get("content-range")?.split("/")[1]);
+  return { rows, total: Number.isFinite(total) ? total : offset + rows.length };
 }
 
 export interface MezmurFilters {
   topics?: Set<string>;
+  books?: Set<string>;
   languages?: Set<string>;
   speeds?: Set<string>;
   lengths?: Set<string>;
   search?: string;
   sort?: string;
+  offset?: number;
 }
 
 export async function fetchMezmur({
   topics,
+  books,
   languages,
   speeds,
   lengths,
   search,
   sort,
-}: MezmurFilters): Promise<Mezmur[]> {
+  offset = 0,
+}: MezmurFilters): Promise<MezmurPage> {
   const params = new URLSearchParams();
   params.set("select", "*");
-  params.set("order", sort || "title.asc");
+  // id breaks ties, so a song never repeats or goes missing between pages
+  params.set("order", `${sort || "title.asc"},id.asc`);
   if (topics && topics.size > 0) params.set("topics", `ov.${pgArrayLiteral(topics)}`);
+  if (books && books.size > 0) params.set("book", pgInParam(books));
   if (languages && languages.size > 0) params.set("language", pgInParam(languages));
   if (speeds && speeds.size > 0) params.set("speed", pgInParam(speeds));
   if (lengths && lengths.size > 0) params.set("length", pgInParam(lengths));
   if (search) params.set("title", `ilike.*${search}*`);
-  return mezmurRestFetch(params);
+  return fetchPage(params, offset);
 }
 
 export async function fetchDistinctTopics(): Promise<string[]> {
-  const params = new URLSearchParams({ select: "topics" });
-  const rows = (await mezmurRestFetch(params)) as { topics: string[] }[];
-  const all = rows.flatMap((r) => r.topics || []);
-  return [...new Set(all)].sort();
+  const resp = await restFetch("mezmur_topics", new URLSearchParams({ select: "topic", order: "topic" }));
+  return ((await resp.json()) as { topic: string }[]).map((r) => r.topic);
 }

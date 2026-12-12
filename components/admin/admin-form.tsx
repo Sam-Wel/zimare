@@ -15,11 +15,14 @@ import {
 import { LANGUAGES, LENGTHS, SPEEDS, type Mezmur } from "@/lib/constants";
 import { apiCall } from "./admin-api";
 
+// The speed picker's value for "the book does not say" (stored as null).
+const NO_SPEED = "not set";
+
 const emptyForm = {
   title: "",
   topics: "",
   language: LANGUAGES[0] as string,
-  speed: SPEEDS[1] as string, // medium
+  speed: NO_SPEED as string,
   length: LENGTHS[0] as string, // short
   mediaUrl: "",
   lyrics: "",
@@ -30,7 +33,7 @@ function formFromEntry(entry: Mezmur) {
     title: entry.title,
     topics: (entry.topics || []).join(", "),
     language: entry.language,
-    speed: entry.speed,
+    speed: entry.speed ?? NO_SPEED,
     length: entry.length,
     mediaUrl: entry.media_url || "",
     lyrics: entry.lyrics,
@@ -64,7 +67,7 @@ export function AdminForm({
         .map((t) => t.trim())
         .filter(Boolean),
       language: form.language,
-      speed: form.speed,
+      speed: form.speed === NO_SPEED ? null : form.speed,
       length: form.length,
       media_url: form.mediaUrl.trim() || null,
       lyrics: form.lyrics,
@@ -144,6 +147,7 @@ export function AdminForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value={NO_SPEED}>Not set</SelectItem>
               {SPEEDS.map((s) => (
                 <SelectItem key={s} value={s}>
                   {s[0].toUpperCase() + s.slice(1)}

@@ -1,9 +1,5 @@
 "use client";
 
-import type { Mezmur } from "@/lib/constants";
-
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
-const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string;
 const PASSWORD_STORAGE_KEY = "zimare_admin_pw";
 
 export function getStoredPassword(): string {
@@ -40,13 +36,4 @@ export async function apiCall<T>(
     throw new Error(data.error || `Request failed (${resp.status})`);
   }
   return resp.status === 204 ? null : resp.json();
-}
-
-export async function fetchAllMezmur(search: string): Promise<Mezmur[]> {
-  const params = new URLSearchParams({ select: "*", order: "title.asc" });
-  if (search) params.set("title", `ilike.*${search}*`);
-  const resp = await fetch(`${SUPABASE_URL}/rest/v1/mezmur?${params.toString()}`, {
-    headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
-  });
-  return resp.json();
 }

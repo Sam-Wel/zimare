@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -12,8 +13,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { fetchDistinctTopics, fetchMezmur } from "@/lib/supabase";
-import { LANGUAGES, LENGTHS, SPEEDS, type Mezmur } from "@/lib/constants";
+import { fetchDistinctTopics, fetchMezmur, type MezmurFilters } from "@/lib/supabase";
+import { BOOKS, LANGUAGES, LENGTHS, SPEEDS, type Mezmur } from "@/lib/constants";
 import { FilterDropdown, type FilterGroupDef } from "./filter-dropdown";
 import { MezmurCard } from "./mezmur-card";
 
@@ -31,6 +32,7 @@ function useToggleSet(initial: string[] = []) {
 export function MezmurSection() {
   const [topics, setTopics] = useState<string[]>([]);
   const [selectedTopics, toggleTopic] = useToggleSet();
+  const [selectedBooks, toggleBook] = useToggleSet();
   const [selectedLanguages, toggleLanguage] = useToggleSet();
   const [selectedSpeeds, toggleSpeed] = useToggleSet();
   const [selectedLengths, toggleLength] = useToggleSet();
@@ -38,6 +40,8 @@ export function MezmurSection() {
   const [sort, setSort] = useState("title.asc");
 
   const [rows, setRows] = useState<Mezmur[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(false);
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -57,24 +61,36 @@ export function MezmurSection() {
     };
   }, [search]);
 
-  useEffect(() => {
-    // Data-fetching effect (synchronizing with Supabase) — resetting to a
-    // loading state before the async fetch is the standard pattern here,
-    // not the "copy a prop into state" case set-state-in-effect targets.
-    let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setRows(null);
-    setError(false);
-    fetchMezmur({
+  const filters: MezmurFilters = useMemo(
+    () => ({
       topics: new Set(selectedTopics),
+      books: new Set(selectedBooks),
       languages: new Set(selectedLanguages),
       speeds: new Set(selectedSpeeds),
       lengths: new Set(selectedLengths),
       search: debouncedSearch,
       sort,
-    })
-      .then((data) => {
-        if (!cancelled) setRows(data);
+    }),
+    [selectedTopics, selectedBooks, selectedLanguages, selectedSpeeds, selectedLengths, debouncedSearch, sort]
+  );
+  // The filters the list on screen belongs to: a late "Show more" reply for older ones is dropped.
+  const currentFilters = useRef(filters);
+
+  useEffect(() => {
+    // Data-fetching effect (synchronizing with Supabase) — resetting to a
+    // loading state before the async fetch is the standard pattern here,
+    // not the "copy a prop into state" case set-state-in-effect targets.
+    let cancelled = false;
+    currentFilters.current = filters;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRows(null);
+    setError(false);
+    setLoadingMore(false);
+    fetchMezmur(filters)
+      .then((page) => {
+        if (cancelled) return;
+        setRows(page.rows);
+        setTotal(page.total);
       })
       .catch((err) => {
         console.error(err);
@@ -83,11 +99,35 @@ export function MezmurSection() {
     return () => {
       cancelled = true;
     };
-  }, [selectedTopics, selectedLanguages, selectedSpeeds, selectedLengths, debouncedSearch, sort]);
+  }, [filters]);
+
+  async function showMore() {
+    if (!rows) return;
+    setLoadingMore(true);
+    setError(false);
+    try {
+      const page = await fetchMezmur({ ...filters, offset: rows.length });
+      if (currentFilters.current !== filters) return;
+      setRows([...rows, ...page.rows]);
+      setTotal(page.total);
+    } catch (err) {
+      console.error(err);
+      if (currentFilters.current === filters) setError(true);
+    }
+    if (currentFilters.current === filters) setLoadingMore(false);
+  }
 
   const filterGroups: FilterGroupDef[] = useMemo(
     () => [
       { key: "theme", label: "Theme", values: topics, selected: selectedTopics, onToggle: toggleTopic },
+      {
+        key: "book",
+        label: "Book",
+        values: Object.keys(BOOKS),
+        selected: selectedBooks,
+        onToggle: toggleBook,
+        labelFor: (b) => BOOKS[b],
+      },
       {
         key: "language",
         label: "Language",
@@ -115,10 +155,12 @@ export function MezmurSection() {
     [
       topics,
       selectedTopics,
+      selectedBooks,
       selectedLanguages,
       selectedSpeeds,
       selectedLengths,
       toggleTopic,
+      toggleBook,
       toggleLanguage,
       toggleSpeed,
       toggleLength,
@@ -178,13 +220,19 @@ export function MezmurSection() {
         </div>
       )}
 
+      {rows !== null && rows.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {total.toLocaleString("en")} {total === 1 ? "song" : "songs"}
+        </p>
+      )}
+
       <AnimatePresence initial={false}>
         {rows !== null && rows.length > 0 && (
           <motion.div
             className="flex flex-col gap-3"
             initial="hidden"
             animate="show"
-            variants={{ hidden: {}, show: { transition: { staggerChildren: 0.04 } } }}
+            variants={{ hidden: {}, show: { transition: { staggerChildren: 0.02 } } }}
           >
             {rows.map((m) => (
               <motion.div
@@ -197,6 +245,12 @@ export function MezmurSection() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {rows !== null && rows.length > 0 && rows.length < total && (
+        <Button variant="outline" onClick={showMore} disabled={loadingMore} className="self-center">
+          {loadingMore ? "Loading..." : `Show more (${rows.length} of ${total.toLocaleString("en")})`}
+        </Button>
+      )}
     </div>
   );
 }
