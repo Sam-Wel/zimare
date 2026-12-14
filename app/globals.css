@@ -1,0 +1,325 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+  --font-heading: var(--font-heading);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-ivory: var(--ivory);
+  --color-canopy: var(--canopy);
+  --color-gold: var(--gold);
+  --color-canopy-ink: #430d16; /* words on ivory or gold, in light and dark */
+  --color-rubric-text: var(--rubric-text);
+  --color-pigment: var(--pigment);
+  --color-pigment-text: var(--pigment-text);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * Zimare (ዝማሬ) palette. Light is the everyday look: parchment, brown ink, and the wine and gold of
+ * the cloth that hangs in a church. Dark is near-black brown and gold; it is used when the reader
+ * chooses it in Settings, and always around the 3D krar.
+ */
+:root {
+  color-scheme: light;
+  --background: #fbf6eb;
+  --foreground: #241913;
+  --card: #fffdf8;
+  --card-foreground: #241913;
+  --popover: #fdf9f0;
+  --popover-foreground: #241913;
+  --primary: #7a1f2c;
+  --primary-foreground: #ffffff;
+  --secondary: #9a3b47;
+  --secondary-foreground: #ffffff;
+  --muted: #efe5d2;
+  --muted-foreground: #68594a;
+  --accent: #5f1520;
+  --accent-foreground: #ffffff;
+  --destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+  --border: #e3d7bf;
+  --input: #cdbd9d;
+  --ring: #7a1f2c;
+  --chart-1: #7a1f2c;
+  --chart-2: #27478f;
+  --chart-3: #2c7550;
+  --chart-4: #b35c12;
+  --chart-5: #68594a;
+  --radius: 0.75rem;
+  --sidebar: #fdf9f0;
+  --sidebar-foreground: #241913;
+  --sidebar-primary: #7a1f2c;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #fffdf8;
+  --sidebar-accent-foreground: #241913;
+  --sidebar-border: #e3d7bf;
+  --sidebar-ring: #7a1f2c;
+
+  --header-h: 3.75rem; /* the sticky header, for what sticks below it */
+  --tabs-h: calc(4.375rem + max(0.375rem, env(safe-area-inset-bottom))); /* the bar at the foot of a phone */
+
+  /* The cloth hung over the top of a page, and the gold thread in it. */
+  --canopy: #6e1b27;
+  --canopy-deep: #430d16;
+  --canopy-bright: #94303a;
+  --gold: #d3a44c;
+
+  /*
+   * Pigments: each group of themes has a colour (.pigment[data-group]). --pigment is a ground that
+   * carries ivory text; --pigment-text is the same colour, readable on a card.
+   */
+  --ivory: #f7eeda;
+  --rubric: #a5281f;
+  --malachite: #23654a;
+  --lapis: #27478f;
+  --ochre: #8a5712;
+  --plum: #6a3158;
+  --olive: #5a5a22;
+  --rubric-text: var(--rubric);
+  --malachite-text: var(--malachite);
+  --lapis-text: var(--lapis);
+  --ochre-text: var(--ochre);
+  --plum-text: var(--plum);
+  --olive-text: var(--olive);
+  --plain: #5f533f;
+  --plain-text: #5f533f;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #14100d;
+  --foreground: #f3e9d8;
+  --card: #221a14;
+  --card-foreground: #f3e9d8;
+  --popover: #1c1611;
+  --popover-foreground: #f3e9d8;
+  --primary: #d9a441;
+  --primary-foreground: #1c1611;
+  --secondary: #9a3b47;
+  --secondary-foreground: #f3e9d8;
+  --muted: #1c1611;
+  --muted-foreground: #a89880;
+  --accent: #f0c363;
+  --accent-foreground: #1c1611;
+  --destructive: #c23b46;
+  --destructive-foreground: #f3e9d8;
+  --border: #3a2c1f;
+  --input: #3a2c1f;
+  --ring: #d9a441;
+  --chart-1: #d9a441;
+  --chart-2: #9a3b47;
+  --chart-3: #4c8f6c;
+  --chart-4: #e08d3c;
+  --chart-5: #a89880;
+  --sidebar: #1c1611;
+  --sidebar-foreground: #f3e9d8;
+  --sidebar-primary: #d9a441;
+  --sidebar-primary-foreground: #1c1611;
+  --sidebar-accent: #221a14;
+  --sidebar-accent-foreground: #f3e9d8;
+  --sidebar-border: #3a2c1f;
+  --sidebar-ring: #d9a441;
+
+  --canopy: #451119;
+  --canopy-deep: #26080d;
+  --canopy-bright: #6b1f29;
+  --gold: #d9a441;
+
+  --rubric-text: #f0877a;
+  --malachite-text: #84cda6;
+  --lapis-text: #9dbaf5;
+  --ochre-text: #efbd63;
+  --plum-text: #dfa3cb;
+  --olive-text: #cfd08a;
+  --plain: #3a2c1f;
+  --plain-text: #c9b898;
+}
+
+.pigment { --pigment: var(--plain); --pigment-text: var(--plain-text); }
+.pigment[data-group="god"] { --pigment: var(--ochre); --pigment-text: var(--ochre-text); }
+.pigment[data-group="mary"] { --pigment: var(--lapis); --pigment-text: var(--lapis-text); }
+.pigment[data-group="saints"] { --pigment: var(--malachite); --pigment-text: var(--malachite-text); }
+.pigment[data-group="feasts"] { --pigment: var(--rubric); --pigment-text: var(--rubric-text); }
+.pigment[data-group="seasons"] { --pigment: var(--olive); --pigment-text: var(--olive-text); }
+.pigment[data-group="other"] { --pigment: var(--plum); --pigment-text: var(--plum-text); }
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+/* ── Krar ─────────────────────────────────────────────────────────────── */
+
+.krar-stage {
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 42%, color-mix(in oklab, var(--primary) 13%, var(--card)) 0%, var(--card) 55%, var(--background) 100%);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.krar-ripple {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  border-radius: 9999px;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 18px color-mix(in oklab, var(--accent) 45%, transparent);
+  pointer-events: none;
+  animation: krar-ripple 520ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+
+@keyframes krar-ripple {
+  from { transform: scale(0.25); opacity: 0.9; }
+  to { transform: scale(1.3); opacity: 0; }
+}
+
+.krar-note {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font: 600 12px/1.4 var(--font-sans), system-ui, sans-serif;
+  color: var(--accent);
+  background: color-mix(in oklab, var(--background) 70%, transparent);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: krar-note 950ms ease-out forwards;
+}
+
+.krar-note-tonic {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+@keyframes krar-note {
+  0% { opacity: 0; translate: 0 8px; }
+  14% { opacity: 1; }
+  100% { opacity: 0; translate: 0 -30px; }
+}
+
+@keyframes krar-fade {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.krar-ring-bar {
+  transform-origin: center;
+  transform: scaleX(var(--ring, 0));
+  opacity: calc(0.25 + var(--ring, 0));
+}
+
+/* Coach marks: a fingertip that shows the gesture. */
+.krar-finger {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--foreground) 85%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in oklab, var(--foreground) 18%, transparent), 0 6px 18px rgb(0 0 0 / 0.45);
+  pointer-events: none;
+}
+
+.krar-finger-tap { animation: krar-tap 1.4s ease-in-out infinite; }
+.krar-finger-swipe { animation: krar-swipe 1.8s cubic-bezier(0.45, 0, 0.3, 1) infinite; }
+.krar-finger-turn { animation: krar-turn 1.8s ease-in-out infinite; }
+
+@keyframes krar-tap {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  45% { transform: scale(0.78); opacity: 1; }
+  60% { transform: scale(1.05); opacity: 0.9; }
+}
+
+@keyframes krar-swipe {
+  0% { translate: var(--from-x, 0) var(--from-y, 0); opacity: 0; }
+  12% { opacity: 1; }
+  70% { translate: var(--to-x, 0) var(--to-y, 0); opacity: 1; }
+  100% { translate: var(--to-x, 0) var(--to-y, 0); opacity: 0; }
+}
+
+@keyframes krar-turn {
+  0%, 100% { translate: 0 18px; }
+  50% { translate: 0 -18px; }
+}
+
+/* Focus mode: only the krar, filling the screen. */
+.krar-focus {
+  animation: krar-focus-in 200ms ease-out;
+}
+
+@keyframes krar-focus-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* What's tuned, and the way back, shown for a moment on entering. */
+.krar-hint {
+  opacity: 0;
+  animation: krar-hint 3.4s ease forwards;
+}
+
+@keyframes krar-hint {
+  0% { opacity: 0; translate: 0 6px; }
+  10% { opacity: 1; translate: 0 0; }
+  78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .krar-note { animation: krar-fade 700ms forwards; }
+  .krar-ripple { animation-duration: 260ms; }
+  .krar-finger-tap, .krar-finger-swipe, .krar-finger-turn { animation: none; }
+  .krar-focus { animation: none; }
+  .krar-hint { animation-name: krar-fade; }
+}
