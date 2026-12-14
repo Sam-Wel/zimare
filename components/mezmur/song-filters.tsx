@@ -217,13 +217,14 @@ export function SongFilters({
 export function BookSwitch({
   picked,
   counts,
+  total,
   onPick,
 }: {
   picked: string[];
   counts: Map<string, number>;
+  total: number; // in any book; less than the books together, because they share songs
   onPick: (book: string | null) => void;
 }) {
-  const total = BOOK_ORDER.reduce((n, b) => n + (counts.get(b) ?? 0), 0);
   const options: { id: string | null; label: string; count: number }[] = [
     { id: null, label: "All books", count: total },
     ...BOOK_ORDER.map((b) => ({ id: b, label: BOOKS[b], count: counts.get(b) ?? 0 })),

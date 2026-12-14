@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { BOOKS, type Mezmur } from "./constants";
 import { foldGeez } from "./geez";
+import { nthPrinting, sameSong } from "./same-songs";
 import { restFetch } from "./supabase";
 import { THEME_GROUPS, groupOfTheme } from "./themes";
 
@@ -80,6 +81,35 @@ export function useSongs() {
   return { songs, failed, retry: () => { setFailed(false); setAttempt((n) => n + 1); } };
 }
 
+// ── One song, several printings ────────────────────────────────────────────
+
+/** How many songs there are, a song that is printed twice counted once. */
+export const countSongs = (songs: readonly Song[]): number => new Set(songs.map((s) => sameSong(s.id))).size;
+
+/** The same, for each value the songs have: their themes, or their book. */
+export function tally(songs: readonly Song[], values: (s: Song) => readonly string[]): Map<string, number> {
+  const sets = new Map<string, Set<number>>();
+  for (const s of songs) for (const v of values(s)) addTo(sets, v, sameSong(s.id));
+  return sizes(sets);
+}
+
+function addTo(sets: Map<string, Set<number>>, value: string, song: number) {
+  const set = sets.get(value);
+  if (set) set.add(song);
+  else sets.set(value, new Set([song]));
+}
+const sizes = (sets: Map<string, Set<number>>) => new Map([...sets].map(([v, set]) => [v, set.size]));
+
+/** Where a song is in a list: itself, or else another printing of it. */
+export function placeOf(songs: readonly Song[], song: Song): number {
+  const at = songs.indexOf(song);
+  return at >= 0 ? at : songs.findIndex((s) => sameSong(s.id) === sameSong(song.id));
+}
+
+/** The other places the song is printed. */
+export const otherPrintings = (songs: readonly Song[], song: Song): Song[] =>
+  songs.filter((s) => s !== song && sameSong(s.id) === sameSong(song.id)).sort((a, b) => nthPrinting(a.id) - nthPrinting(b.id));
+
 // ── Filters ────────────────────────────────────────────────────────────────
 
 export const FACETS = ["book", "theme", "lang", "singer", "length"] as const;
@@ -155,9 +185,10 @@ function testsFor(f: Filters): Test[] {
 const passes = (s: Song, t: Test) => valuesOf[t.facet](s).some((v) => t.wanted.has(v));
 
 export interface Results {
-  songs: Song[]; // in the order shown
+  songs: Song[]; // in the order shown, each song once
   inWords: number; // how many at the end were found in the lyrics only
   counts: Record<Facet, Map<string, number>>; // songs each choice would give
+  anyBook: number; // songs there would be without the choice of book
 }
 
 export function findSongs(all: Song[], f: Filters, wordMatches: ReadonlySet<number> | null): Results {
@@ -166,8 +197,10 @@ export function findSongs(all: Song[], f: Filters, wordMatches: ReadonlySet<numb
   const number = /^\s*\d+\s*$/.test(f.q) ? Number(f.q) : null;
   const searching = q !== "" || number !== null;
 
-  const counts = Object.fromEntries(FACETS.map((x) => [x, new Map<string, number>()])) as Results["counts"];
-  const found: { song: Song; rank: number }[] = [];
+  const counted = Object.fromEntries(FACETS.map((x) => [x, new Map<string, Set<number>>()])) as Record<Facet, Map<string, Set<number>>>;
+  const anyBook = new Set<number>();
+  // Of the printings that fit, the one that fits the search best is shown, then the fullest.
+  const best = new Map<number, { song: Song; rank: number }>();
 
   for (const song of all) {
     let rank = 0;
@@ -180,14 +213,19 @@ export function findSongs(all: Song[], f: Filters, wordMatches: ReadonlySet<numb
       if (rank < 0) continue;
     }
     const failed = tests.filter((t) => !passes(song, t));
-    if (failed.length === 0) found.push({ song, rank });
+    const same = sameSong(song.id);
+    if (failed.length === 0) {
+      const other = best.get(same);
+      if (!other || rank < other.rank || (rank === other.rank && nthPrinting(song.id) < nthPrinting(other.song.id))) best.set(same, { song, rank });
+    }
     // A choice's count follows every other group's choices, so a song that fails one group only
     // still counts for the choices inside that group.
     if (failed.length <= 1) {
+      if (failed.length === 0 || failed[0].name === "book") anyBook.add(same);
       for (const facet of FACETS) {
         for (const v of valuesOf[facet](song)) {
           const group = facet === "theme" ? groupOfTheme(v) : facet;
-          if (failed.length === 0 || failed[0].name === group) counts[facet].set(v, (counts[facet].get(v) ?? 0) + 1);
+          if (failed.length === 0 || failed[0].name === group) addTo(counted[facet], v, same);
         }
       }
     }
@@ -200,8 +238,13 @@ export function findSongs(all: Song[], f: Filters, wordMatches: ReadonlySet<numb
     book: byBook,
     new: (a, b) => b.id - a.id,
   };
-  found.sort((a, b) => a.rank - b.rank || order[f.sort](a.song, b.song));
-  return { songs: found.map((x) => x.song), inWords: found.filter((x) => x.rank === 2).length, counts };
+  const found = [...best.values()].sort((a, b) => a.rank - b.rank || order[f.sort](a.song, b.song));
+  return {
+    songs: found.map((x) => x.song),
+    inWords: found.filter((x) => x.rank === 2).length,
+    counts: Object.fromEntries(FACETS.map((x) => [x, sizes(counted[x])])) as Results["counts"],
+    anyBook: anyBook.size,
+  };
 }
 
 // Songs whose lyrics hold the query: asked of the database, because the index has no lyrics.

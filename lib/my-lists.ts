@@ -1,6 +1,7 @@
 "use client";
 
 import { browserStore } from "./browser-store";
+import { sameSong } from "./same-songs";
 
 // The reader's own lists ("ልደት 2019", a wedding), favourites and recently opened songs. They are kept
 // in this browser only. A song is saved by its id in the database, with its title in case the song is
@@ -61,9 +62,10 @@ const change = (edit: (s: Saved) => Partial<Saved>) => {
   store.write({ ...now, ...edit(now) });
 };
 const only = ({ id, title }: SavedSong): SavedSong => ({ id, title });
-export const hasSong = (songs: SavedSong[], id: number) => songs.some((s) => s.id === id);
+/** Whether the song is there, in this printing or another. */
+export const hasSong = (songs: SavedSong[], id: number) => songs.some((s) => sameSong(s.id) === sameSong(id));
 const toggled = (songs: SavedSong[], song: SavedSong) =>
-  hasSong(songs, song.id) ? songs.filter((s) => s.id !== song.id) : [...songs, only(song)];
+  hasSong(songs, song.id) ? songs.filter((s) => sameSong(s.id) !== sameSong(song.id)) : [...songs, only(song)];
 
 function editList(id: string, edit: (l: MyList) => Partial<MyList>) {
   change((s) => ({ lists: s.lists.map((l) => (l.id === id ? { ...l, ...edit(l) } : l)) }));
@@ -92,9 +94,15 @@ export function moveSong(id: string, songId: number, by: -1 | 1) {
 }
 
 export const toggleFavorite = (song: SavedSong) => change((s) => ({ favorites: toggled(s.favorites, song) }));
+
+/** Takes one row out of a list. Another printing of the song, saved beside it, stays. */
+export const removeFromList = (id: string, songId: number) =>
+  editList(id, (l) => ({ songs: l.songs.filter((s) => s.id !== songId) }));
+export const removeFavorite = (songId: number) => change((s) => ({ favorites: s.favorites.filter((f) => f.id !== songId) }));
+
 export const clearRecent = () => change(() => ({ recent: [] }));
 export const recordOpened = (song: SavedSong) =>
-  change((s) => ({ recent: [only(song), ...s.recent.filter((r) => r.id !== song.id)].slice(0, RECENT_MAX) }));
+  change((s) => ({ recent: [only(song), ...s.recent.filter((r) => sameSong(r.id) !== sameSong(song.id))].slice(0, RECENT_MAX) }));
 
 /** The songs of a list by its address: one of the reader's lists, "favorites" or "recent". */
 export function songsOf(saved: Saved, id: string): SavedSong[] | null {

@@ -14,6 +14,8 @@ import {
   filtersFrom,
   filtersToQuery,
   findSongs,
+  otherPrintings,
+  placeOf,
   useSongs,
   useWordMatches,
   type Facet,
@@ -224,10 +226,10 @@ export function MezmurSection() {
   }, [fromList, results, songs]);
   // A song that is taken out of its list while it is open keeps the songs it had before and after it.
   const [kept, setKept] = useState(around);
-  const inPlace = !open || around.includes(open);
+  const inPlace = !open || placeOf(around, open) >= 0;
   if (inPlace && kept !== around) setKept(around);
   const order = inPlace ? around : kept;
-  const at = open ? order.indexOf(open) : -1;
+  const at = open ? placeOf(order, open) : -1;
   const prev = at > 0 ? order[at - 1] : null;
   const next = at >= 0 && at < order.length - 1 ? order[at + 1] : null;
   const listName = listId === "favorites" ? "Favorites" : listId === "recent" ? "Recent" : saved.lists.find((l) => l.id === listId)?.name;
@@ -259,6 +261,7 @@ export function MezmurSection() {
           song={open}
           prev={prev}
           next={next}
+          printings={songs ? otherPrintings(songs, open) : []}
           backTo={listName ?? "Songs"}
           remember={listId !== "recent"} // or the songs would change places while you turn the pages
           onClose={closeSong}
@@ -298,6 +301,7 @@ export function MezmurSection() {
               <BookSwitch
                 picked={filters.book}
                 counts={results?.counts.book ?? noCounts}
+                total={results?.anyBook ?? 0}
                 onPick={(b) => apply({ ...filters, book: b ? [b] : [] })}
               />
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 py-3">

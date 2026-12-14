@@ -5,7 +5,7 @@ import { Clock, Heart, ListMusic, Plus, Search, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { goTo } from "@/lib/route";
 import { BOOKS } from "@/lib/constants";
-import { BOOK_ORDER, useSongs } from "@/lib/song-index";
+import { BOOK_ORDER, countSongs, tally, useSongs } from "@/lib/song-index";
 import { useSaved } from "@/lib/my-lists";
 import { HOME_THEMES, PICTURES } from "@/lib/pictures";
 import { themeLabel } from "@/lib/themes";
@@ -82,17 +82,13 @@ const COVERS: Record<string, string> = { hymn_book: "feasts", orthodox_mezmurat:
 
 export function HomeScreen() {
   const { songs } = useSongs();
-  const perTheme = new Map<string, number>();
-  const perBook = new Map<string, number>();
-  for (const s of songs ?? []) {
-    for (const t of s.topics) perTheme.set(t, (perTheme.get(t) ?? 0) + 1);
-    if (s.book) perBook.set(s.book, (perBook.get(s.book) ?? 0) + 1);
-  }
+  const perTheme = tally(songs ?? [], (s) => s.topics);
+  const perBook = tally(songs ?? [], (s) => (s.book ? [s.book] : []));
   const count = (n: number | undefined) => <span className="block min-h-5 text-sm text-muted-foreground tabular-nums">{songs && `${number(n ?? 0)} songs`}</span>;
 
   return (
     <>
-      <Canopy total={songs?.length ?? null} />
+      <Canopy total={songs && countSongs(songs)} />
       <div className="mx-auto max-w-6xl px-4 pb-12 lg:px-6">
         <Yours />
 

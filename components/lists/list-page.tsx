@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { goTo } from "@/lib/route";
 import { useSongs, type Song } from "@/lib/song-index";
 import {
-  LINK_MAX, NAME_MAX, clearRecent, createList, deleteList, moveSong, readShared, renameList, shareRoute, songsOf, toggleFavorite, toggleInList, useSaved,
+  LINK_MAX, NAME_MAX, clearRecent, createList, deleteList, moveSong, readShared, renameList, shareRoute, removeFavorite, removeFromList, songsOf, useSaved,
   type SavedSong,
 } from "@/lib/my-lists";
 import { pictureNamed, pictureOf } from "@/lib/pictures";
@@ -209,7 +209,7 @@ function OwnList({ id }: { id: string }) {
           songs={list.songs}
           byId={byId}
           listId={id}
-          edit={editing ? { onMove: (songId, by) => moveSong(id, songId, by), onRemove: (s) => toggleInList(id, s) } : undefined}
+          edit={editing ? { onMove: (songId, by) => moveSong(id, songId, by), onRemove: (s) => removeFromList(id, s.id) } : undefined}
         />
       )}
 
@@ -267,7 +267,7 @@ function KeptSongs({ id }: { id: "favorites" | "recent" }) {
               </button>
             )}
           </div>
-          <Rows songs={songs} byId={byId} listId={id} edit={favorites && editing ? { onRemove: toggleFavorite } : undefined} />
+          <Rows songs={songs} byId={byId} listId={id} edit={favorites && editing ? { onRemove: (s) => removeFavorite(s.id) } : undefined} />
         </>
       )}
     </div>

@@ -13,7 +13,7 @@ import { pictureOf } from "@/lib/pictures";
 import { useLyricSize } from "@/lib/preferences";
 import { barButton } from "@/components/layout/header";
 import { Arch, HaragBand, Medallion } from "@/components/ornament/ornaments";
-import { primaryButton } from "@/components/shared/cards";
+import { primaryButton, textLink } from "@/components/shared/cards";
 import { HashLink } from "@/components/shared/hash-link";
 import { songGroup } from "./song-list";
 
@@ -91,6 +91,7 @@ export function SongPage({
   song,
   prev,
   next,
+  printings,
   backTo,
   remember,
   onClose,
@@ -100,6 +101,7 @@ export function SongPage({
   song: Song;
   prev: Song | null;
   next: Song | null;
+  printings: Song[]; // the same song in another book, or again in this one
   backTo: string; // where the back button leads: "Songs", or the name of a list
   remember: boolean; // whether it goes under "Recently opened"
   onClose: () => void;
@@ -271,6 +273,18 @@ export function SongPage({
                       <HashLink key={t} to={`mezmur?theme=${encodeURIComponent(t)}`} data-group={pigmentOf(t)} className="pigment text-pigment-text underline-offset-4 hover:underline">
                         {themeLabel(t)}
                       </HashLink>
+                    ))}
+                  </dd>
+                </div>
+              )}
+              {printings.length > 0 && (
+                <div className="flex gap-3">
+                  <dt className="w-20 shrink-0 text-muted-foreground">Also in</dt>
+                  <dd className="flex flex-wrap gap-x-4 gap-y-1">
+                    {printings.map((p) => (
+                      <button key={p.id} type="button" onClick={() => onOpen(p)} className={`${textLink} text-left`}>
+                        {p.book ? (BOOKS[p.book] ?? p.book) : "Zimare"} {p.number ?? <span className="font-heading">“{p.title}”</span>}
+                      </button>
                     ))}
                   </dd>
                 </div>

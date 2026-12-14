@@ -1,14 +1,13 @@
 "use client";
 
-import { useSongs } from "@/lib/song-index";
+import { tally, useSongs } from "@/lib/song-index";
 import { THEME_GROUPS, groupOfTheme, themeLabel } from "@/lib/themes";
 import { HashLink } from "@/components/shared/hash-link";
 
 /** Every theme, by group, with how many songs it has. */
 export function ThemesScreen() {
   const { songs } = useSongs();
-  const counts = new Map<string, number>();
-  for (const s of songs ?? []) for (const t of s.topics) counts.set(t, (counts.get(t) ?? 0) + 1);
+  const counts = tally(songs ?? [], (s) => s.topics);
   const known = new Set(THEME_GROUPS.flatMap((g) => g.themes));
   const added = [...counts.keys()].filter((t) => !known.has(t)).sort();
 
