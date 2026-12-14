@@ -109,12 +109,11 @@ export function AdminForm({
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="fTopic">
-          Themes / topics (comma-separated, a mezmur can have more than one)
+          Themes (comma-separated; leave empty if the book gives none)
         </Label>
         <Input
           id="fTopic"
-          required
-          placeholder="e.g. Praise, St. Mary"
+          placeholder="ማርያም, ኪዳነ ምሕረት"
           value={form.topics}
           onChange={(e) => setForm((f) => ({ ...f, topics: e.target.value }))}
         />

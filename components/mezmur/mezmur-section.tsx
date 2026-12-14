@@ -1,256 +1,400 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search } from "lucide-react";
-import { AnimatePresence, motion } from "framer-motion";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Check, Search, SlidersHorizontal, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { faceOf } from "@/lib/geez";
+import { BOOKS } from "@/lib/constants";
+import { goBack, goTo, parseHash, useHash } from "@/lib/route";
+import { hasSong, songsOf, toggleInList, useSaved, type SavedSong } from "@/lib/my-lists";
+import { pigmentOf, themeLabel } from "@/lib/themes";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
-import { fetchDistinctTopics, fetchMezmur, type MezmurFilters } from "@/lib/supabase";
-import { BOOKS, LANGUAGES, LENGTHS, SPEEDS, type Mezmur } from "@/lib/constants";
-import { FilterDropdown, type FilterGroupDef } from "./filter-dropdown";
-import { MezmurCard } from "./mezmur-card";
+  FACETS,
+  countFilters,
+  filtersFrom,
+  filtersToQuery,
+  findSongs,
+  useSongs,
+  useWordMatches,
+  type Facet,
+  type Filters,
+  type Song,
+  type Sort,
+} from "@/lib/song-index";
+import { AddToList } from "@/components/lists/add-to-list";
+import { Ruled, primaryButton } from "@/components/shared/cards";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { BookSwitch, SongFilters } from "./song-filters";
+import { SongList, type RowAction } from "./song-list";
+import { SongPage } from "./song-page";
 
-const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1);
+const number = (n: number) => n.toLocaleString("en");
+const songWord = (n: number) => (n === 1 ? "song" : "songs");
 
-function useToggleSet(initial: string[] = []) {
-  const [values, setValues] = useState<string[]>(initial);
-  const toggle = useCallback(
-    (v: string) => setValues((prev) => (prev.includes(v) ? prev.filter((x) => x !== v) : [...prev, v])),
-    []
+function chipLabel(facet: Facet, value: string): string {
+  if (facet === "theme") return themeLabel(value);
+  if (facet === "length") return value === "short" ? "Short" : "Long";
+  return facet === "book" ? (BOOKS[value] ?? value) : value;
+}
+
+function SearchBox({ value, onChange }: { value: string; onChange: (q: string) => void }) {
+  // The address is updated as you type, so the box keeps its own text and only follows
+  // the address when something else (Back, Clear all) changed it.
+  const [text, setText] = useState(value);
+  const [sent, setSent] = useState(value);
+  if (value !== sent) {
+    setSent(value);
+    setText(value);
+  }
+  const send = (q: string) => {
+    setText(q);
+    setSent(q);
+    onChange(q);
+  };
+  return (
+    <div className="relative w-full">
+      <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-primary" />
+      <input
+        type="search"
+        id="mezmur-search"
+        value={text}
+        onChange={(e) => send(e.target.value)}
+        placeholder="Title, words or number"
+        aria-label="Search songs by title, words, singer or number"
+        className="h-13 w-full rounded-lg border border-input bg-card pr-12 pl-12 text-[1.0625rem] text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 [&::-webkit-search-cancel-button]:hidden"
+      />
+      {text && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => send("")}
+          className="absolute top-1/2 right-1 grid size-11 -translate-y-1/2 cursor-pointer place-items-center rounded-lg text-muted-foreground hover:text-foreground"
+        >
+          <X className="size-5" />
+        </button>
+      )}
+    </div>
   );
-  return [values, toggle] as const;
+}
+
+function Chips({ filters, onRemove, onClear }: { filters: Filters; onRemove: (facet: Facet, v: string) => void; onClear: () => void }) {
+  const picked = FACETS.filter((f) => f !== "book").flatMap((facet) => filters[facet].map((value) => ({ facet, value })));
+  if (picked.length === 0 && filters.book.length === 0 && !filters.q) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {picked.map(({ facet, value }) => (
+        <button
+          key={`${facet}/${value}`}
+          type="button"
+          onClick={() => onRemove(facet, value)}
+          aria-label={`Remove ${chipLabel(facet, value)}`}
+          data-group={facet === "theme" ? pigmentOf(value) : undefined}
+          className="pigment flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md bg-pigment pr-2 pl-3 text-[0.9375rem] text-ivory hover:brightness-115"
+        >
+          <span className={cn((facet === "theme" || facet === "singer") && "font-heading")}>{chipLabel(facet, value)}</span>
+          <X className="size-4" />
+        </button>
+      ))}
+      <button type="button" onClick={onClear} className="min-h-9 cursor-pointer px-2 text-[0.9375rem] font-medium text-primary first:-ml-2 underline-offset-4 hover:underline">
+        Clear all
+      </button>
+    </div>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <Ruled aria-label="Loading songs">
+      {[62, 48, 70, 55, 64, 44].map((w, i) => (
+        <div key={i} className="flex items-center gap-4 border-b border-border py-4 last:border-0">
+          <div className="size-12 shrink-0 animate-pulse rounded-full bg-muted" />
+          <div className="flex-1">
+            <div className="h-5 animate-pulse rounded bg-muted" style={{ width: `${w}%` }} />
+            <div className="mt-2 h-3.5 w-1/4 animate-pulse rounded bg-muted" />
+          </div>
+        </div>
+      ))}
+    </Ruled>
+  );
+}
+
+function LoadFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div role="alert" className="px-4 py-12 text-center">
+      <p>The songs could not be loaded. Check your connection.</p>
+      <button type="button" onClick={onRetry} className={`${primaryButton} mt-4`}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
+/** While a list is being filled: what it is called, how far along it is, and the way back to it. */
+function FillingBar({ name, count, onDone }: { name: string; count: number; onDone: () => void }) {
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-gold bg-canopy pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] pb-[max(0.5rem,env(safe-area-inset-bottom))] text-ivory">
+      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 pt-2 lg:px-6">
+      <p aria-live="polite" className="min-w-0 flex-1 truncate">
+        <strong className={cn("font-semibold", faceOf(name))}>{name}</strong>
+        <span className="ml-2 text-[0.9375rem] tabular-nums opacity-90">
+          {count} {songWord(count)}
+        </span>
+      </p>
+      <button type="button" onClick={onDone} className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg bg-ivory px-5 font-semibold text-canopy-ink outline-none focus-visible:ring-3 focus-visible:ring-gold">
+        <Check className="size-5" /> Done
+      </button>
+      </div>
+    </div>
+  );
 }
 
 export function MezmurSection() {
-  const [topics, setTopics] = useState<string[]>([]);
-  const [selectedTopics, toggleTopic] = useToggleSet();
-  const [selectedBooks, toggleBook] = useToggleSet();
-  const [selectedLanguages, toggleLanguage] = useToggleSet();
-  const [selectedSpeeds, toggleSpeed] = useToggleSet();
-  const [selectedLengths, toggleLength] = useToggleSet();
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState("title.asc");
-
-  const [rows, setRows] = useState<Mezmur[] | null>(null);
-  const [total, setTotal] = useState(0);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState(false);
-
-  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-
-  useEffect(() => {
-    fetchDistinctTopics()
-      .then(setTopics)
-      .catch((err) => console.error(err));
-  }, []);
-
-  useEffect(() => {
-    if (searchTimer.current) clearTimeout(searchTimer.current);
-    searchTimer.current = setTimeout(() => setDebouncedSearch(search.trim()), 300);
-    return () => {
-      if (searchTimer.current) clearTimeout(searchTimer.current);
-    };
-  }, [search]);
-
-  const filters: MezmurFilters = useMemo(
-    () => ({
-      topics: new Set(selectedTopics),
-      books: new Set(selectedBooks),
-      languages: new Set(selectedLanguages),
-      speeds: new Set(selectedSpeeds),
-      lengths: new Set(selectedLengths),
-      search: debouncedSearch,
-      sort,
-    }),
-    [selectedTopics, selectedBooks, selectedLanguages, selectedSpeeds, selectedLengths, debouncedSearch, sort]
+  const hash = useHash();
+  const { path, query } = useMemo(() => parseHash(hash), [hash]);
+  const filters = useMemo(() => filtersFrom(query), [query]);
+  // Opened from a list ("?list=") the songs before and after are the list's; with "?to=" the reader is
+  // filling a list, and every row adds to it.
+  const saved = useSaved();
+  const listId = query.get("list");
+  const toId = query.get("to");
+  const filling = toId ? (saved.lists.find((l) => l.id === toId) ?? null) : null;
+  const fromList = useMemo(() => (listId ? songsOf(saved, listId) : null), [listId, saved]);
+  const withList = useCallback(
+    (f: Filters) => {
+      const q = filtersToQuery(f);
+      return toId ? `${q}${q ? "&" : "?"}to=${toId}` : q;
+    },
+    [toId]
   );
-  // The filters the list on screen belongs to: a late "Show more" reply for older ones is dropped.
-  const currentFilters = useRef(filters);
+  const listQuery = withList(filters);
+  const [asking, setAsking] = useState<SavedSong | null>(null);
 
-  useEffect(() => {
-    // Data-fetching effect (synchronizing with Supabase) — resetting to a
-    // loading state before the async fetch is the standard pattern here,
-    // not the "copy a prop into state" case set-state-in-effect targets.
-    let cancelled = false;
-    currentFilters.current = filters;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setRows(null);
-    setError(false);
-    setLoadingMore(false);
-    fetchMezmur(filters)
-      .then((page) => {
-        if (cancelled) return;
-        setRows(page.rows);
-        setTotal(page.total);
-      })
-      .catch((err) => {
-        console.error(err);
-        if (!cancelled) setError(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [filters]);
+  const { songs, failed, retry } = useSongs();
+  const wordMatches = useWordMatches(filters.q);
+  const results = useMemo(() => (songs ? findSongs(songs, filters, wordMatches) : null), [songs, filters, wordMatches]);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
-  async function showMore() {
-    if (!rows) return;
-    setLoadingMore(true);
-    setError(false);
-    try {
-      const page = await fetchMezmur({ ...filters, offset: rows.length });
-      if (currentFilters.current !== filters) return;
-      setRows([...rows, ...page.rows]);
-      setTotal(page.total);
-    } catch (err) {
-      console.error(err);
-      if (currentFilters.current === filters) setError(true);
-    }
-    if (currentFilters.current === filters) setLoadingMore(false);
+  const picked = countFilters(filters);
+  const inSheet = picked - filters.book.length;
+
+  // ── Changing the filters ──
+  const listTop = useRef<HTMLDivElement>(null);
+  const apply = useCallback((next: Filters) => goTo(`mezmur${withList(next)}`, { replace: true }), [withList]);
+  // Every change shows the new list from its top, also when the reader had scrolled into the old one.
+  const before = useRef(listQuery);
+  useLayoutEffect(() => {
+    const was = before.current;
+    before.current = listQuery;
+    if (was === listQuery || !listTop.current?.offsetParent) return;
+    if (listTop.current.getBoundingClientRect().top < 0) listTop.current.scrollIntoView();
+  }, [listQuery]);
+  const toggle = useCallback(
+    (facet: Facet, value: string) => {
+      const has = filters[facet].includes(value);
+      apply({ ...filters, [facet]: has ? filters[facet].filter((v) => v !== value) : [...filters[facet], value] });
+    },
+    [apply, filters]
+  );
+  const clear = useCallback(() => apply({ ...filtersFrom(new URLSearchParams()), sort: filters.sort }), [apply, filters.sort]);
+
+  // ── Opening and closing a song ──
+  const openKey = path.join("/");
+  const open = useMemo(() => (openKey && songs ? (songs.find((s) => s.key === openKey) ?? null) : null), [openKey, songs]);
+  const listScroll = useRef<{ y: number; query: string } | null>(null);
+
+  const openSong = useCallback(
+    (song: Song) => {
+      if (!openKey) listScroll.current = { y: window.scrollY, query: listQuery };
+      goTo(`mezmur/${song.key}${listId ? `?list=${listId}` : listQuery}`, { replace: openKey !== "" });
+    },
+    [listId, listQuery, openKey]
+  );
+  const closeSong = useCallback(() => goBack(listId ? `lists/${listId}` : `mezmur${listQuery}`), [listId, listQuery]);
+  useLayoutEffect(() => {
+    const was = listScroll.current;
+    if (openKey || !was) return;
+    if (was.query === listQuery) window.scrollTo(0, was.y); // not when the song led to another list, by its theme
+    listScroll.current = null;
+  }, [openKey, listQuery]);
+
+  const around = useMemo(() => {
+    if (!fromList) return results?.songs ?? [];
+    const byId = new Map((songs ?? []).map((s) => [s.id, s]));
+    return fromList.flatMap((s) => byId.get(s.id) ?? []);
+  }, [fromList, results, songs]);
+  // A song that is taken out of its list while it is open keeps the songs it had before and after it.
+  const [kept, setKept] = useState(around);
+  const inPlace = !open || around.includes(open);
+  if (inPlace && kept !== around) setKept(around);
+  const order = inPlace ? around : kept;
+  const at = open ? order.indexOf(open) : -1;
+  const prev = at > 0 ? order[at - 1] : null;
+  const next = at >= 0 && at < order.length - 1 ? order[at + 1] : null;
+  const listName = listId === "favorites" ? "Favorites" : listId === "recent" ? "Recent" : saved.lists.find((l) => l.id === listId)?.name;
+
+  const action: RowAction = filling
+    ? { kind: "fill", has: (id) => hasSong(filling.songs, id), onToggle: (song) => toggleInList(filling.id, song) }
+    : { kind: "ask", onAsk: setAsking };
+
+  if (openKey && songs && !open) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-20 text-center">
+        <p className="text-2xl font-bold">This song isn&apos;t here</p>
+        <p className="mt-2 text-muted-foreground">The link may be old or mistyped.</p>
+        <button type="button" onClick={() => goTo("mezmur", { replace: true })} className={`${primaryButton} mt-5`}>
+          See all songs
+        </button>
+      </div>
+    );
   }
 
-  const filterGroups: FilterGroupDef[] = useMemo(
-    () => [
-      { key: "theme", label: "Theme", values: topics, selected: selectedTopics, onToggle: toggleTopic },
-      {
-        key: "book",
-        label: "Book",
-        values: Object.keys(BOOKS),
-        selected: selectedBooks,
-        onToggle: toggleBook,
-        labelFor: (b) => BOOKS[b],
-      },
-      {
-        key: "language",
-        label: "Language",
-        values: LANGUAGES,
-        selected: selectedLanguages,
-        onToggle: toggleLanguage,
-      },
-      {
-        key: "speed",
-        label: "Speed",
-        values: SPEEDS,
-        selected: selectedSpeeds,
-        onToggle: toggleSpeed,
-        labelFor: capitalize,
-      },
-      {
-        key: "length",
-        label: "Length",
-        values: LENGTHS,
-        selected: selectedLengths,
-        onToggle: toggleLength,
-        labelFor: capitalize,
-      },
-    ],
-    [
-      topics,
-      selectedTopics,
-      selectedBooks,
-      selectedLanguages,
-      selectedSpeeds,
-      selectedLengths,
-      toggleTopic,
-      toggleBook,
-      toggleLanguage,
-      toggleSpeed,
-      toggleLength,
-    ]
-  );
+  const total = results?.songs.length ?? 0;
+  const noCounts = new Map<string, number>();
 
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted-foreground">
-        Lyrics, organized by theme, language, and tempo.
-      </p>
-
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            placeholder="Search by title..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-8"
-          />
-        </div>
-        <Select value={sort} onValueChange={(value) => value && setSort(value)}>
-          <SelectTrigger className="w-full sm:w-48">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="title.asc">Title A–Z</SelectItem>
-            <SelectItem value="title.desc">Title Z–A</SelectItem>
-            <SelectItem value="created_at.desc">Newest first</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div>
-        <FilterDropdown groups={filterGroups} />
-      </div>
-
-      {error && (
-        <p className="text-sm text-destructive">
-          Could not load mezmur right now. Try again shortly.
-        </p>
+    <>
+      {open && (
+        <SongPage
+          key={open.id}
+          song={open}
+          prev={prev}
+          next={next}
+          backTo={listName ?? "Songs"}
+          remember={listId !== "recent"} // or the songs would change places while you turn the pages
+          onClose={closeSong}
+          onOpen={openSong}
+          onAdd={setAsking}
+        />
       )}
-
-      {rows === null && !error && (
-        <div className="flex flex-col gap-3">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-14 w-full rounded-xl" />
-          ))}
+      {/* A song's link was opened and the songs are still on their way, or did not come. */}
+      {openKey && !open && (
+        <div className="mx-auto max-w-4xl px-4 pt-6">
+          {failed ? <LoadFailed onRetry={retry} /> : <p className="py-16 text-center text-muted-foreground">Opening the song…</p>}
+          <button type="button" onClick={closeSong} className="mx-auto block min-h-11 cursor-pointer rounded-lg px-4 font-medium text-primary">
+            All songs
+          </button>
         </div>
       )}
+      <AddToList song={asking} onClose={() => setAsking(null)} />
 
-      {rows !== null && rows.length === 0 && (
-        <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-          No mezmur match this filter yet.
+      {/* Kept in place while a song is open, so Back finds the list as it was. */}
+      <div hidden={openKey !== ""}>
+        <div className="mx-auto max-w-6xl px-4 pt-4 lg:px-6">
+          <h1 className="sr-only">Search mezmur</h1>
+          <SearchBox value={filters.q} onChange={(q) => apply({ ...filters, q })} />
         </div>
-      )}
 
-      {rows !== null && rows.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          {total.toLocaleString("en")} {total === 1 ? "song" : "songs"}
-        </p>
-      )}
+        <div className={cn("mx-auto max-w-6xl px-4 pb-20 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-10 lg:px-6 lg:pb-12", filling && "pb-40 lg:pb-28")}>
+          <aside aria-label="Filters" className="hidden lg:block">
+            <div className="sticky top-(--header-h) max-h-[calc(100dvh-var(--header-h))] overflow-y-auto py-4 [scrollbar-width:none]">
+              {songs && results ? (
+                <SongFilters songs={songs} filters={filters} counts={results.counts} onToggle={toggle} />
+              ) : null}
+            </div>
+          </aside>
 
-      <AnimatePresence initial={false}>
-        {rows !== null && rows.length > 0 && (
-          <motion.div
-            className="flex flex-col gap-3"
-            initial="hidden"
-            animate="show"
-            variants={{ hidden: {}, show: { transition: { staggerChildren: 0.02 } } }}
+          <div className="min-w-0 pt-3">
+            <div ref={listTop} className="scroll-mt-(--header-h)">
+              <BookSwitch
+                picked={filters.book}
+                counts={results?.counts.book ?? noCounts}
+                onPick={(b) => apply({ ...filters, book: b ? [b] : [] })}
+              />
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 py-3">
+                <p aria-live="polite" className="text-[0.9375rem] text-foreground">
+                  {results && (
+                    <>
+                      <strong className="font-semibold tabular-nums">{number(total)}</strong> {songWord(total)}
+                    </>
+                  )}
+                </p>
+                <label className="ml-auto flex items-center gap-2 text-[0.9375rem] text-muted-foreground">
+                  Order
+                  <select
+                    value={filters.sort}
+                    onChange={(e) => apply({ ...filters, sort: e.target.value as Sort })}
+                    className="min-h-9 cursor-pointer rounded-md border border-input bg-card px-2 text-foreground outline-none focus-visible:border-ring"
+                  >
+                    <option value="title">ሀ ለ ሐ (title)</option>
+                    <option value="book">As in the book</option>
+                    <option value="new">Newest first</option>
+                  </select>
+                </label>
+                <div className="w-full empty:hidden">
+                  <Chips filters={filters} onRemove={toggle} onClear={clear} />
+                </div>
+              </div>
+            </div>
+
+            {failed ? (
+              <LoadFailed onRetry={retry} />
+            ) : !results ? (
+              <ListSkeleton />
+            ) : total === 0 ? (
+              <div className="py-14 text-center">
+                <p className="text-xl font-semibold">No song matches{filters.q && ` “${filters.q}”`}</p>
+                <p className="mt-2 text-muted-foreground">
+                  {picked > 0 ? "Try removing a filter." : "Try fewer letters, or another word from the song."}
+                </p>
+                <button type="button" onClick={clear} className={`${primaryButton} mt-5`}>
+                  See all songs
+                </button>
+              </div>
+            ) : (
+              <SongList
+                key={listQuery}
+                songs={results.songs}
+                inWords={results.inWords}
+                hrefOf={(s) => `#mezmur/${s.key}${listQuery}`}
+                onOpen={openSong}
+                action={action}
+              />
+            )}
+          </div>
+        </div>
+
+        {filling && <FillingBar name={filling.name} count={filling.songs.length} onDone={() => goBack(`lists/${filling.id}`)} />}
+
+        {/* Phones and tablets: the filters open from above the bar at the foot, within the thumb's reach. */}
+        <div className={cn("pointer-events-none fixed inset-x-0 z-20 flex justify-center lg:hidden", filling ? "bottom-[calc(5.5rem+env(safe-area-inset-bottom))]" : "bottom-[calc(var(--tabs-h)+0.75rem)] md:bottom-5")}>
+          <button
+            type="button"
+            disabled={!results}
+            onClick={() => setSheetOpen(true)}
+            className="pointer-events-auto flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border border-gold bg-canopy px-5 font-semibold text-ivory shadow-lg shadow-black/30 outline-none focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-60"
           >
-            {rows.map((m) => (
-              <motion.div
-                key={m.id}
-                variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }}
+            <SlidersHorizontal className="size-5" /> Filters
+            {inSheet > 0 && <span className="grid size-6 place-items-center rounded-sm bg-gold text-sm text-canopy-ink tabular-nums">{inSheet}</span>}
+          </button>
+        </div>
+        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+          <SheetContent side="bottom" className="max-h-[86dvh] gap-0 rounded-t-xl bg-card pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-base lg:hidden">
+            <SheetHeader className="border-b border-border px-5 py-4">
+              <SheetTitle className="font-heading text-xl font-bold">Filter songs</SheetTitle>
+            </SheetHeader>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
+              {songs && results && <SongFilters songs={songs} filters={filters} counts={results.counts} onToggle={toggle} />}
+            </div>
+            <div className="flex items-center gap-3 border-t border-border px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <button
+                type="button"
+                onClick={clear}
+                disabled={picked === 0}
+                className="min-h-12 cursor-pointer px-3 font-medium text-primary disabled:cursor-default disabled:opacity-35"
               >
-                <MezmurCard mezmur={m} />
-              </motion.div>
-            ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {rows !== null && rows.length > 0 && rows.length < total && (
-        <Button variant="outline" onClick={showMore} disabled={loadingMore} className="self-center">
-          {loadingMore ? "Loading..." : `Show more (${rows.length} of ${total.toLocaleString("en")})`}
-        </Button>
-      )}
-    </div>
+                Clear all
+              </button>
+              <button
+                type="button"
+                onClick={() => setSheetOpen(false)}
+                className={`${primaryButton} flex-1 tabular-nums`}
+              >
+                Show {number(total)} {songWord(total)}
+              </button>
+            </div>
+          </SheetContent>
+        </Sheet>
+      </div>
+    </>
   );
 }

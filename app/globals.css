@@ -38,6 +38,13 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-ivory: var(--ivory);
+  --color-canopy: var(--canopy);
+  --color-gold: var(--gold);
+  --color-canopy-ink: #430d16; /* words on ivory or gold, in light and dark */
+  --color-rubric-text: var(--rubric-text);
+  --color-pigment: var(--pigment);
+  --color-pigment-text: var(--pigment-text);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -48,16 +55,78 @@
 }
 
 /*
- * Zimare (ዝማሬ) palette — dark-mode only by design, no light variant.
- * Near-black warm brown ground with gold as the primary accent and
- * maroon as secondary, echoing Ethiopian Orthodox vestment/cross
- * coloring. :root and .dark are kept identical since <html> always
- * carries the `dark` class (see app/layout.tsx) — this just makes sure
- * any shadcn internals that check for .dark specifically still resolve
- * to the same colors as everything else.
+ * Zimare (ዝማሬ) palette. Light is the everyday look: parchment, brown ink, and the wine and gold of
+ * the cloth that hangs in a church. Dark is near-black brown and gold; it is used when the reader
+ * chooses it in Settings, and always around the 3D krar.
  */
-:root,
+:root {
+  color-scheme: light;
+  --background: #fbf6eb;
+  --foreground: #241913;
+  --card: #fffdf8;
+  --card-foreground: #241913;
+  --popover: #fdf9f0;
+  --popover-foreground: #241913;
+  --primary: #7a1f2c;
+  --primary-foreground: #ffffff;
+  --secondary: #9a3b47;
+  --secondary-foreground: #ffffff;
+  --muted: #efe5d2;
+  --muted-foreground: #68594a;
+  --accent: #5f1520;
+  --accent-foreground: #ffffff;
+  --destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+  --border: #e3d7bf;
+  --input: #cdbd9d;
+  --ring: #7a1f2c;
+  --chart-1: #7a1f2c;
+  --chart-2: #27478f;
+  --chart-3: #2c7550;
+  --chart-4: #b35c12;
+  --chart-5: #68594a;
+  --radius: 0.75rem;
+  --sidebar: #fdf9f0;
+  --sidebar-foreground: #241913;
+  --sidebar-primary: #7a1f2c;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #fffdf8;
+  --sidebar-accent-foreground: #241913;
+  --sidebar-border: #e3d7bf;
+  --sidebar-ring: #7a1f2c;
+
+  --header-h: 3.75rem; /* the sticky header, for what sticks below it */
+  --tabs-h: calc(4.375rem + max(0.375rem, env(safe-area-inset-bottom))); /* the bar at the foot of a phone */
+
+  /* The cloth hung over the top of a page, and the gold thread in it. */
+  --canopy: #6e1b27;
+  --canopy-deep: #430d16;
+  --canopy-bright: #94303a;
+  --gold: #d3a44c;
+
+  /*
+   * Pigments: each group of themes has a colour (.pigment[data-group]). --pigment is a ground that
+   * carries ivory text; --pigment-text is the same colour, readable on a card.
+   */
+  --ivory: #f7eeda;
+  --rubric: #a5281f;
+  --malachite: #23654a;
+  --lapis: #27478f;
+  --ochre: #8a5712;
+  --plum: #6a3158;
+  --olive: #5a5a22;
+  --rubric-text: var(--rubric);
+  --malachite-text: var(--malachite);
+  --lapis-text: var(--lapis);
+  --ochre-text: var(--ochre);
+  --plum-text: var(--plum);
+  --olive-text: var(--olive);
+  --plain: #5f533f;
+  --plain-text: #5f533f;
+}
+
 .dark {
+  color-scheme: dark;
   --background: #14100d;
   --foreground: #f3e9d8;
   --card: #221a14;
@@ -82,7 +151,6 @@
   --chart-3: #4c8f6c;
   --chart-4: #e08d3c;
   --chart-5: #a89880;
-  --radius: 0.75rem;
   --sidebar: #1c1611;
   --sidebar-foreground: #f3e9d8;
   --sidebar-primary: #d9a441;
@@ -91,7 +159,29 @@
   --sidebar-accent-foreground: #f3e9d8;
   --sidebar-border: #3a2c1f;
   --sidebar-ring: #d9a441;
+
+  --canopy: #451119;
+  --canopy-deep: #26080d;
+  --canopy-bright: #6b1f29;
+  --gold: #d9a441;
+
+  --rubric-text: #f0877a;
+  --malachite-text: #84cda6;
+  --lapis-text: #9dbaf5;
+  --ochre-text: #efbd63;
+  --plum-text: #dfa3cb;
+  --olive-text: #cfd08a;
+  --plain: #3a2c1f;
+  --plain-text: #c9b898;
 }
+
+.pigment { --pigment: var(--plain); --pigment-text: var(--plain-text); }
+.pigment[data-group="god"] { --pigment: var(--ochre); --pigment-text: var(--ochre-text); }
+.pigment[data-group="mary"] { --pigment: var(--lapis); --pigment-text: var(--lapis-text); }
+.pigment[data-group="saints"] { --pigment: var(--malachite); --pigment-text: var(--malachite-text); }
+.pigment[data-group="feasts"] { --pigment: var(--rubric); --pigment-text: var(--rubric-text); }
+.pigment[data-group="seasons"] { --pigment: var(--olive); --pigment-text: var(--olive-text); }
+.pigment[data-group="other"] { --pigment: var(--plum); --pigment-text: var(--plum-text); }
 
 @layer base {
   * {

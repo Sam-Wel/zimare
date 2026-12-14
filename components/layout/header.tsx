@@ -1,97 +1,49 @@
 "use client";
 
-import { useState } from "react";
-import { Menu } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
-import { OrnamentDivider } from "./ornament-divider";
-import { NAV_SECTIONS, type SectionId } from "./nav-sections";
+import { ArrowLeft, Settings } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { goBack } from "@/lib/route";
+import { HashLink } from "@/components/shared/hash-link";
+import { PAGES, TABS, type SectionId } from "./nav-sections";
 
-export function Header({
-  activeSection,
-  onSectionChange,
-}: {
-  activeSection: SectionId;
-  onSectionChange: (id: SectionId) => void;
-}) {
-  const [mobileOpen, setMobileOpen] = useState(false);
+export const barButton =
+  "grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-gold/70 disabled:cursor-default disabled:opacity-40";
 
+/**
+ * The wine-coloured bar at the top. On a phone: the way back and the page's title; on a wider screen:
+ * the links that a phone has at its foot. `back` is the page above this one, when there is one.
+ */
+export function Header({ section, back, hideOnPhone }: { section: SectionId; back: string | null; hideOnPhone: boolean }) {
+  const tab = PAGES[section].under ?? section;
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur supports-backdrop-filter:bg-card/80">
-      <div className="mx-auto flex max-w-5xl items-center gap-4 px-4 py-3">
-        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-          <SheetTrigger
-            className="md:hidden"
-            render={<Button variant="outline" size="icon" aria-label="Open menu" />}
-          >
-            <Menu className="size-4" />
-          </SheetTrigger>
-          <SheetContent side="left" className="w-72">
-            <SheetHeader>
-              <SheetTitle className="flex items-baseline gap-2">
-                <span className="font-heading text-xl text-primary">ዝማሬ</span>
-                <span className="text-xs font-semibold tracking-widest text-muted-foreground">
-                  ZIMARE
-                </span>
-              </SheetTitle>
-            </SheetHeader>
-            <nav className="flex flex-col gap-1 px-2 pb-4">
-              {NAV_SECTIONS.map(({ id, label, icon: Icon }) => (
-                <Button
-                  key={id}
-                  variant={activeSection === id ? "secondary" : "ghost"}
-                  className="justify-start gap-2"
-                  onClick={() => {
-                    onSectionChange(id);
-                    setMobileOpen(false);
-                  }}
-                >
-                  <Icon className="size-4" />
-                  {label}
-                </Button>
-              ))}
-            </nav>
-          </SheetContent>
-        </Sheet>
-
-        <button
-          type="button"
-          onClick={() => onSectionChange("tuner")}
-          className="mr-auto flex items-baseline gap-2 transition-opacity hover:opacity-80"
-        >
-          <span className="font-heading text-2xl text-primary">ዝማሬ</span>
-          <span className="text-xs font-semibold tracking-widest text-muted-foreground">
-            ZIMARE
-          </span>
-        </button>
-
-        <Tabs
-          value={activeSection}
-          onValueChange={(value) => onSectionChange(value as SectionId)}
-          className="hidden md:flex"
-        >
-          <TabsList variant="line">
-            {NAV_SECTIONS.map(({ id, label, icon: Icon }) => (
-              <TabsTrigger
-                key={id}
-                value={id}
-                className="gap-1.5 after:bg-primary data-active:text-primary"
-              >
-                <Icon className="size-4" />
-                {label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+    <header className={cn("sticky top-0 z-30 h-(--header-h) bg-canopy text-ivory", section !== "home" && "border-b-2 border-gold", hideOnPhone && "max-md:hidden")}>
+      <div className="mx-auto flex h-full max-w-6xl items-center gap-1 px-2 md:gap-3 md:px-4 lg:px-6">
+        {back && (
+          <button type="button" aria-label="Back" onClick={() => goBack(back)} className={cn(barButton, "md:-ml-2")}>
+            <ArrowLeft className="size-5.5" />
+          </button>
+        )}
+        <p className={cn("truncate font-heading text-xl font-bold md:hidden", !back && "pl-2")}>{PAGES[section].title}</p>
+        <HashLink to="home" className="hidden items-baseline gap-2 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-gold/70 md:flex">
+          <span className="font-heading text-2xl font-bold">ዝማሬ</span>
+          <span className="text-sm font-medium text-ivory/75">Zimare</span>
+        </HashLink>
+        <nav aria-label="Main" className="ml-auto hidden h-full items-center gap-1 md:flex">
+          {TABS.map((t) => (
+            <HashLink
+              key={t.id}
+              to={t.id}
+              aria-current={t.id === tab && section !== "settings" ? "page" : undefined}
+              className="flex h-full items-center border-y-3 border-transparent px-3.5 text-[0.9375rem] font-medium text-ivory/85 outline-none hover:text-ivory focus-visible:bg-white/10 aria-[current=page]:border-b-gold aria-[current=page]:text-ivory"
+            >
+              {t.label}
+            </HashLink>
+          ))}
+          <HashLink to="settings" aria-label="Settings" title="Settings" className={cn(barButton, section === "settings" && "text-gold")}>
+            <Settings className="size-5" />
+          </HashLink>
+        </nav>
       </div>
-      <OrnamentDivider />
     </header>
   );
 }

@@ -504,7 +504,7 @@ export default function KrarSection() {
     <div
       ref={rootRef}
       className={cn("flex w-full gap-4 bg-background", focus && "krar-focus fixed inset-0 z-[70] gap-0")}
-      style={focus ? undefined : { height: "max(220px, calc(100dvh - var(--krar-top, 76px) - 12px))" }}
+      style={focus ? undefined : { height: "max(220px, calc(100dvh - var(--krar-top, 76px) - max(12px, env(safe-area-inset-bottom))))" }}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         {/* Top bar */}
@@ -583,7 +583,7 @@ export default function KrarSection() {
                 <PopoverTrigger render={<Button variant="ghost" size="icon-lg" aria-label="Sound and display settings" title="Settings" />}>
                   <Settings2 />
                 </PopoverTrigger>
-                <PopoverContent align="end" className="w-80">
+                <PopoverContent align="end" className="dark w-80">
                   <KrarSettingsPanel settings={settings} update={updateFromPanel} />
                   <div className="mt-1 flex gap-1.5 border-t border-border pt-2.5 lg:hidden">
                     <Button
@@ -722,7 +722,7 @@ export default function KrarSection() {
 
       {/* Phone pickers */}
       <Sheet open={sheet !== null} onOpenChange={(open) => !open && setSheet(null)}>
-        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-2xl px-4 pb-6">
+        <SheetContent side="bottom" className="dark max-h-[85dvh] overflow-y-auto rounded-t-2xl pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]">
           <SheetHeader className="px-0">
             <SheetTitle className="flex items-baseline gap-2">
               {sheet === "qenet" ? (

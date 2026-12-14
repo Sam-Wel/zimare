@@ -44,13 +44,12 @@ export async function POST(req: NextRequest) {
     if (
       !title ||
       !Array.isArray(topics) ||
-      topics.length === 0 ||
       !language ||
       !length ||
       !lyrics
     ) {
       return NextResponse.json(
-        { error: "Missing required fields (topics must be a non-empty array)" },
+        { error: "Missing required fields (topics must be an array)" },
         { status: 400 }
       );
     }
