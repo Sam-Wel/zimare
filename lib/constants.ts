@@ -24,6 +24,10 @@ export const BOOKS: Record<string, string> = {
   hymn_book: "Hymn Book",
   orthodox_mezmurat: "Orthodox Mezmurat",
   ephrata: "Ephrata",
+  sudan: "መዝሙር ሱዳን",
+  ethiopia_tigrinya: "መዝሙር ትግርኛ ኣብ ኢትዮጵያ",
+  cairo: "መዝሙር ካይሮ",
+  cairo_2: "መዝሙር ካይሮ 2",
 };
 
 export type Language = (typeof LANGUAGES)[number];

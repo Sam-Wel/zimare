@@ -78,7 +78,7 @@ function Yours() {
   );
 }
 
-const COVERS: Record<string, string> = { hymn_book: "feasts", orthodox_mezmurat: "saints", ephrata: "mary" };
+const COVERS: Record<string, string> = { hymn_book: "feasts", orthodox_mezmurat: "saints", ephrata: "mary", sudan: "feasts", ethiopia_tigrinya: "saints", cairo: "mary", cairo_2: "god" };
 
 export function HomeScreen() {
   const { songs } = useSongs();
