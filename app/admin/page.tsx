@@ -92,6 +92,9 @@ export default function AdminPage() {
         transition={{ duration: 0.25, ease: "easeOut" }}
         className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-8"
       >
+        <Link href="/admin/youtube" className="flex min-h-11 items-center justify-between rounded-lg border border-border bg-card px-4 py-3 font-medium hover:bg-muted">
+          Find YouTube videos for songs <span aria-hidden>→</span>
+        </Link>
         <AdminForm
           key={editingEntry?.id ?? "new"}
           editingEntry={editingEntry}

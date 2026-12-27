@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 import { faceOf } from "@/lib/geez";
 import { BOOKS } from "@/lib/constants";
 import { useIsAdmin } from "@/lib/admin";
+import { youTubeId } from "@/lib/youtube";
+import { YouTubePlayer } from "./youtube-player";
 import { parseLyrics, type LyricLine } from "@/lib/lyrics";
 import { pigmentOf, themeLabel } from "@/lib/themes";
 import { loadText, type Song, type SongText } from "@/lib/song-index";
@@ -253,6 +255,11 @@ export function SongPage({
           </div>
         ) : text ? (
           <>
+            {youTubeId(text.media_url) && (
+              <div className="mb-6">
+                <YouTubePlayer id={youTubeId(text.media_url)!} title={song.title} />
+              </div>
+            )}
             <Words text={text} />
             {text.translation && (
               <section className="mt-5 border-t border-border pt-5 font-heading">
@@ -302,7 +309,7 @@ export function SongPage({
               {copied ? <Check className="size-4.5" /> : <Link2 className="size-4.5" />}
               <span aria-live="polite">{copied ? "Link copied" : "Copy link to this song"}</span>
             </button>
-            {text.media_url && (
+            {!youTubeId(text.media_url) && text.media_url && (
               <a href={text.media_url} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex min-h-11 items-center gap-2 text-[0.9375rem] font-medium text-primary hover:underline">
                 <ExternalLink className="size-4" /> Watch or listen
               </a>
