@@ -18,7 +18,7 @@ const notoSerifEthiopic = Noto_Serif_Ethiopic({
 export const metadata: Metadata = {
   title: "ዝማሬ · Zimare",
   description:
-    "Orthodox mezmur from three hymn books, your own song lists, a tuner, key detector and krar.",
+    "Orthodox mezmur from seven hymn books, your own song lists, a tuner, key detector and krar.",
 };
 
 export const viewport: Viewport = {

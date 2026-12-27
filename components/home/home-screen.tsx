@@ -30,7 +30,7 @@ function Canopy({ total }: { total: number | null }) {
           <div className="flex items-start justify-between md:justify-center">
             <div className="md:text-center">
               <h1 className="font-heading text-[2.75rem] leading-tight font-bold md:text-6xl">ዝማሬ</h1>
-              <p className="text-[0.9375rem] text-ivory/85 md:mt-1 md:text-lg">{total ? `${number(total)} mezmur from three books` : "Mezmur from three books"}</p>
+              <p className="text-[0.9375rem] text-ivory/85 md:mt-1 md:text-lg">{total ? `${number(total)} mezmur from ${Object.keys(BOOKS).length} books` : `Mezmur from ${Object.keys(BOOKS).length} books`}</p>
             </div>
             <HashLink to="settings" aria-label="Settings" className={cn(barButton, "-mr-2 md:hidden")}>
               <Settings className="size-5.5" />

@@ -203,7 +203,7 @@ function OwnList({ id }: { id: string }) {
       </div>
 
       {list.songs.length === 0 ? (
-        <p className="border-y border-border py-8 text-muted-foreground">No songs yet. Tap “Add songs” to search all three books.</p>
+        <p className="border-y border-border py-8 text-muted-foreground">No songs yet. Tap “Add songs” to search all the books.</p>
       ) : (
         <Rows
           songs={list.songs}
