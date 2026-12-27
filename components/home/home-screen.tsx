@@ -5,6 +5,7 @@ import { Clock, Heart, ListMusic, Plus, Search, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { goTo } from "@/lib/route";
 import { BOOKS } from "@/lib/constants";
+import { useIsAdmin } from "@/lib/admin";
 import { BOOK_ORDER, countSongs, tally, useSongs } from "@/lib/song-index";
 import { useSaved } from "@/lib/my-lists";
 import { HOME_THEMES, PICTURES } from "@/lib/pictures";
@@ -30,7 +31,7 @@ function Canopy({ total }: { total: number | null }) {
           <div className="flex items-start justify-between md:justify-center">
             <div className="md:text-center">
               <h1 className="font-heading text-[2.75rem] leading-tight font-bold md:text-6xl">ዝማሬ</h1>
-              <p className="text-[0.9375rem] text-ivory/85 md:mt-1 md:text-lg">{total ? `${number(total)} mezmur from ${Object.keys(BOOKS).length} books` : `Mezmur from ${Object.keys(BOOKS).length} books`}</p>
+              <p className="text-[0.9375rem] text-ivory/85 md:mt-1 md:text-lg">{total ? `${number(total)} mezmur` : "Mezmur"}</p>
             </div>
             <HashLink to="settings" aria-label="Settings" className={cn(barButton, "-mr-2 md:hidden")}>
               <Settings className="size-5.5" />
@@ -82,6 +83,7 @@ const COVERS: Record<string, string> = { hymn_book: "feasts", orthodox_mezmurat:
 
 export function HomeScreen() {
   const { songs } = useSongs();
+  const admin = useIsAdmin();
   const perTheme = tally(songs ?? [], (s) => s.topics);
   const perBook = tally(songs ?? [], (s) => (s.book ? [s.book] : []));
   const count = (n: number | undefined) => <span className="block min-h-5 text-sm text-muted-foreground tabular-nums">{songs && `${number(n ?? 0)} songs`}</span>;
@@ -113,6 +115,7 @@ export function HomeScreen() {
           </div>
         </section>
 
+        {admin && (
         <section className="mt-10">
           <SectionTitle
             action={
@@ -140,6 +143,7 @@ export function HomeScreen() {
             ))}
           </div>
         </section>
+        )}
       </div>
     </>
   );

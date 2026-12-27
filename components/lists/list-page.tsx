@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Share, Trash2, X } from "lucide-react";
 import { BOOKS } from "@/lib/constants";
+import { useIsAdmin } from "@/lib/admin";
 import { cn } from "@/lib/utils";
 import { goTo } from "@/lib/route";
 import { useSongs, type Song } from "@/lib/song-index";
@@ -45,6 +46,7 @@ function Rows({ songs, byId, listId, edit }: {
   listId: string | null; // so that Next and Previous follow the list
   edit?: { onMove?: (id: number, by: -1 | 1) => void; onRemove: (song: SavedSong) => void };
 }) {
+  const admin = useIsAdmin();
   return (
     <Ruled>
       <ol>
@@ -53,7 +55,7 @@ function Rows({ songs, byId, listId, edit }: {
           const gone = byId !== null && !song;
           const picture = song && pictureOf(song);
           const title = song?.title ?? saved.title;
-          const about = song ? [song.book && (BOOKS[song.book] ?? song.book), song.number, song.singer].filter(Boolean).join(" · ") : gone ? "No longer in the app" : " ";
+          const about = song ? [admin && song.book && (BOOKS[song.book] ?? song.book), admin && song.number, song.singer].filter(Boolean).join(" · ") : gone ? "No longer in the app" : " ";
           const words = (
             <>
               <span className="w-7 shrink-0 font-heading text-lg font-bold text-rubric-text tabular-nums">{i + 1}</span>

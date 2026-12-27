@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ListPlus, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BOOKS } from "@/lib/constants";
+import { useIsAdmin } from "@/lib/admin";
 import { foldGeez } from "@/lib/geez";
 import { pigmentOf, themeLabel } from "@/lib/themes";
 import type { Song } from "@/lib/song-index";
@@ -38,6 +39,7 @@ function ActionButton({ song, action }: { song: Song; action: RowAction }) {
 }
 
 function Row({ song, href, onOpen, action }: { song: Song; href: string; onOpen: () => void; action: RowAction }) {
+  const admin = useIsAdmin();
   const line = foldGeez(song.first_line);
   const title = foldGeez(song.title);
   // The first line helps tell songs with one title apart; left out when it only says the title again.
@@ -62,7 +64,7 @@ function Row({ song, href, onOpen, action }: { song: Song; href: string; onOpen:
             <span className="mt-0.5 block truncate font-heading text-[0.9375rem] text-foreground/70">{song.first_line}</span>
           )}
           <span className="mt-1 block truncate text-[0.8125rem] text-muted-foreground">
-            {[song.book && (BOOKS[song.book] ?? song.book), song.singer].filter(Boolean).join(" · ")}
+            {[admin && song.book && (BOOKS[song.book] ?? song.book), song.singer].filter(Boolean).join(" · ")}
           </span>
         </span>
         <span className="hidden max-w-[34%] shrink-0 flex-col items-end gap-0.5 text-right sm:flex">

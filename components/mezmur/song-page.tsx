@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Check, ExternalLink, Heart, Link2, ListPlus } fr
 import { cn } from "@/lib/utils";
 import { faceOf } from "@/lib/geez";
 import { BOOKS } from "@/lib/constants";
+import { useIsAdmin } from "@/lib/admin";
 import { parseLyrics, type LyricLine } from "@/lib/lyrics";
 import { pigmentOf, themeLabel } from "@/lib/themes";
 import { loadText, type Song, type SongText } from "@/lib/song-index";
@@ -108,6 +109,7 @@ export function SongPage({
   onOpen: (song: Song) => void;
   onAdd: (song: Song) => void;
 }) {
+  const admin = useIsAdmin();
   const [text, setText] = useState<SongText | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -167,7 +169,7 @@ export function SongPage({
     }
   }
 
-  const book = song.book && (BOOKS[song.book] ?? song.book);
+  const book = admin && song.book && (BOOKS[song.book] ?? song.book);
   const turn = (to: Song | null, side: "left" | "right") =>
     to ? (
       <button
@@ -226,7 +228,7 @@ export function SongPage({
             {song.title}
           </h1>
           <p className="mt-1.5 text-[0.9375rem] text-muted-foreground">
-            {[[book, song.number].filter(Boolean).join(" "), song.singer, song.language].filter(Boolean).join(" · ")}
+            {[admin && [book, song.number].filter(Boolean).join(" "), song.singer, song.language].filter(Boolean).join(" · ")}
           </p>
         </div>
       </header>
@@ -277,7 +279,7 @@ export function SongPage({
                   </dd>
                 </div>
               )}
-              {printings.length > 0 && (
+              {admin && printings.length > 0 && (
                 <div className="flex gap-3">
                   <dt className="w-20 shrink-0 text-muted-foreground">Also in</dt>
                   <dd className="flex flex-wrap gap-x-4 gap-y-1">
@@ -289,7 +291,7 @@ export function SongPage({
                   </dd>
                 </div>
               )}
-              {text.section && (
+              {admin && text.section && (
                 <div className="flex gap-3">
                   <dt className="w-20 shrink-0 text-muted-foreground">In the book</dt>
                   <dd className="font-heading">{text.section}</dd>

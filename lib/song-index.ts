@@ -16,7 +16,8 @@ export type SongRow = Pick<
 > & { first_line: string };
 
 export interface Song extends SongRow {
-  key: string; // its address: "ephrata/166"
+  key: string; // its address: "song/4910" (no book in it)
+  legacy: string; // the address it had before, "ephrata/166", so old links still open
   folded: string; // title, first line and singer, for searching
   sortTitle: string;
 }
@@ -38,10 +39,12 @@ function toSongs(rows: SongRow[]): Song[] {
   return rows.map((r) => {
     const numbered = `${r.book}/${r.number}`;
     // chants without a number, and numbers the book prints twice, go by their place in the book
-    const key = !r.book ? `song/${r.id}` : r.number && seen.get(numbered) === 1 ? numbered : `${r.book}/p${r.position}`;
+    // the address of a song names no book (the books are for the admin only); links made before still open
+    const legacy = !r.book ? `song/${r.id}` : r.number && seen.get(numbered) === 1 ? numbered : `${r.book}/p${r.position}`;
     return {
       ...r,
-      key,
+      key: `song/${r.id}`,
+      legacy,
       folded: foldGeez([r.title, r.first_line, r.singer ?? ""].join(" | ")),
       sortTitle: r.title.replace(/^[^\p{L}\p{N}]+/u, ""),
     };

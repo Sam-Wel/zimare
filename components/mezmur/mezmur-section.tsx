@@ -5,6 +5,7 @@ import { Check, Search, SlidersHorizontal, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { faceOf } from "@/lib/geez";
 import { BOOKS } from "@/lib/constants";
+import { useIsAdmin } from "@/lib/admin";
 import { goBack, goTo, parseHash, useHash } from "@/lib/route";
 import { hasSong, songsOf, toggleInList, useSaved, type SavedSong } from "@/lib/my-lists";
 import { pigmentOf, themeLabel } from "@/lib/themes";
@@ -153,7 +154,12 @@ function FillingBar({ name, count, onDone }: { name: string; count: number; onDo
 export function MezmurSection() {
   const hash = useHash();
   const { path, query } = useMemo(() => parseHash(hash), [hash]);
-  const filters = useMemo(() => filtersFrom(query), [query]);
+  const admin = useIsAdmin();
+  // the books are shown to the admin only: for everyone else a book in the address is ignored
+  const filters = useMemo(() => {
+    const f = filtersFrom(query);
+    return admin ? f : { ...f, book: [], sort: f.sort === "book" ? ("title" as const) : f.sort };
+  }, [query, admin]);
   // Opened from a list ("?list=") the songs before and after are the list's; with "?to=" the reader is
   // filling a list, and every row adds to it.
   const saved = useSaved();
@@ -201,7 +207,7 @@ export function MezmurSection() {
 
   // ── Opening and closing a song ──
   const openKey = path.join("/");
-  const open = useMemo(() => (openKey && songs ? (songs.find((s) => s.key === openKey) ?? null) : null), [openKey, songs]);
+  const open = useMemo(() => (openKey && songs ? (songs.find((s) => s.key === openKey || s.legacy === openKey) ?? null) : null), [openKey, songs]);
   const listScroll = useRef<{ y: number; query: string } | null>(null);
 
   const openSong = useCallback(
@@ -298,12 +304,14 @@ export function MezmurSection() {
 
           <div className="min-w-0 pt-3">
             <div ref={listTop} className="scroll-mt-(--header-h)">
+              {admin && (
               <BookSwitch
                 picked={filters.book}
                 counts={results?.counts.book ?? noCounts}
                 total={results?.anyBook ?? 0}
                 onPick={(b) => apply({ ...filters, book: b ? [b] : [] })}
               />
+              )}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 py-3">
                 <p aria-live="polite" className="text-[0.9375rem] text-foreground">
                   {results && (
@@ -320,7 +328,7 @@ export function MezmurSection() {
                     className="min-h-9 cursor-pointer rounded-md border border-input bg-card px-2 text-foreground outline-none focus-visible:border-ring"
                   >
                     <option value="title">ሀ ለ ሐ (title)</option>
-                    <option value="book">As in the book</option>
+                    {admin && <option value="book">As in the book</option>}
                     <option value="new">Newest first</option>
                   </select>
                 </label>
